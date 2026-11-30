@@ -1,0 +1,1858 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PR #23346 全景拆解 · Ascend A5 小批量 Eager 多流重叠动态门控与 DSA Indexer 开关修复</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #334155;
+      --muted: #64748b;
+
+      --indigo: #3730a3;
+      --indigo-soft: #eef2ff;
+      --indigo-border: #c7d2fe;
+
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --emerald-border: #a7f3d0;
+
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+
+      --rose: #be123c;
+      --rose-soft: #fff1f2;
+      --rose-border: #fecdd3;
+
+      --sky: #0369a1;
+      --sky-soft: #f0f9ff;
+      --sky-border: #bae6fd;
+
+      --radius: 14px;
+      --radius-sm: 9px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.68;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--indigo); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.875em;
+      background: #f1f5f9;
+      color: #1e293b;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+    }
+
+    /* Sticky top navigation */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(248, 250, 252, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      color: var(--text);
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--indigo);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 5px 11px;
+      border-radius: 8px;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-links a:hover {
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      text-decoration: none;
+    }
+
+    /* Layout container */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 32px 24px 72px;
+    }
+
+    /* Hero section */
+    .hero {
+      background: linear-gradient(135deg, #ffffff 0%, #f8fafc 60%, #eef2ff 100%);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 34px 36px 30px;
+      box-shadow: var(--shadow-md);
+      margin-bottom: 28px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--indigo), var(--sky), var(--emerald));
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--indigo);
+      margin-bottom: 10px;
+    }
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(24px, 3.1vw, 32px);
+      line-height: 1.26;
+      letter-spacing: -0.025em;
+      color: var(--text);
+    }
+    .hero-sub {
+      margin: 0 0 20px;
+      font-size: 15.5px;
+      color: var(--text-secondary);
+      max-width: 920px;
+    }
+
+    /* Metadata pills */
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+    .pill.indigo { background: var(--indigo-soft); border-color: var(--indigo-border); color: var(--indigo); }
+    .pill.emerald { background: var(--emerald-soft); border-color: var(--emerald-border); color: var(--emerald); }
+    .pill.sky { background: var(--sky-soft); border-color: var(--sky-border); color: var(--sky); }
+    .pill.amber { background: var(--amber-soft); border-color: var(--amber-border); color: var(--amber); }
+
+    /* KPI grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+    .kpi-value {
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-value.emerald { color: var(--emerald); }
+    .kpi-value.indigo { color: var(--indigo); }
+    .kpi-value.sky { color: var(--sky); }
+    .kpi-value.amber { color: var(--amber); }
+    .kpi-desc {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.48;
+    }
+
+    /* Section headers */
+    .section {
+      margin-top: 38px;
+    }
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--border);
+    }
+    .section-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #ffffff;
+      background: var(--indigo);
+      letter-spacing: 0.02em;
+    }
+    .step-badge.emerald { background: var(--emerald); }
+    .step-badge.sky { background: var(--sky); }
+    .step-badge.amber { background: var(--amber); }
+    .step-badge.rose { background: var(--rose); }
+
+    .section h2 {
+      margin: 0;
+      font-size: 21px;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    .section-meta {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      font-family: var(--font-mono);
+    }
+
+    /* Directory overview cards */
+    .dir-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .dir-card {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 20px 18px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+      color: inherit;
+      text-decoration: none;
+    }
+    .dir-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+      border-color: var(--indigo-border);
+      text-decoration: none;
+    }
+    .dir-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .gain-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      border: 1px solid var(--emerald-border);
+    }
+    .gain-tag.indigo {
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      border-color: var(--indigo-border);
+    }
+    .gain-tag.sky {
+      background: var(--sky-soft);
+      color: var(--sky);
+      border-color: var(--sky-border);
+    }
+    .dir-card h3 {
+      margin: 0 0 10px;
+      font-size: 16.5px;
+      line-height: 1.35;
+      color: var(--text);
+    }
+    .dir-kv {
+      margin: 0 0 8px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+    .dir-kv strong { color: var(--text); }
+    .dir-files {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .dir-jump {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--indigo);
+      white-space: nowrap;
+    }
+
+    /* Content card + diagram frame */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 26px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 18px;
+    }
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 16.5px;
+      color: var(--text);
+    }
+    .diagram-frame {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 12px 10px;
+      margin: 16px 0 18px;
+      overflow-x: auto;
+    }
+    .diagram-frame svg {
+      display: block;
+      width: 100%;
+      min-width: 720px;
+      height: auto;
+    }
+    .diagram-caption {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--surface-alt);
+      font-size: 12.5px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    /* Explain grid */
+    .explain-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .explain-grid.two-col {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .explain-box {
+      border-radius: var(--radius-sm);
+      padding: 15px 16px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .explain-box.rose { background: var(--rose-soft); border-color: var(--rose-border); }
+    .explain-box.emerald { background: var(--emerald-soft); border-color: var(--emerald-border); }
+    .explain-box.indigo { background: var(--indigo-soft); border-color: var(--indigo-border); }
+    .explain-box.amber { background: var(--amber-soft); border-color: var(--amber-border); }
+    .explain-box.sky { background: var(--sky-soft); border-color: var(--sky-border); }
+    .explain-box h4 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .explain-box p, .explain-box ul {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.62;
+    }
+    .explain-box ul { padding-left: 18px; }
+    .explain-box li + li { margin-top: 4px; }
+
+    /* Compact table */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-top: 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      background: var(--surface);
+    }
+    th, td {
+      padding: 10px 13px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 700;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr.row-win td { background: #f0fdf4; font-weight: 600; }
+    tr.row-fail td { background: #fff1f2; }
+    .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .badge-ok {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      border: 1px solid var(--emerald-border);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-fail {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--rose-soft);
+      color: var(--rose);
+      border: 1px solid var(--rose-border);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-info {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--indigo-soft);
+      color: var(--indigo);
+      border: 1px solid var(--indigo-border);
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    /* Commit strip */
+    .commit-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .commit-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 15px 16px;
+    }
+    .commit-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .commit-sha {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--indigo);
+      background: var(--indigo-soft);
+      border: 1px solid var(--indigo-border);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .commit-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0 0 6px;
+      line-height: 1.4;
+    }
+    .commit-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin: 0;
+      line-height: 1.55;
+    }
+
+    /* Interactive Diff Tabs */
+    .diff-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      padding: 7px 12px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover {
+      border-color: var(--indigo-border);
+      color: var(--indigo);
+      background: var(--indigo-soft);
+    }
+    .tab-btn.active {
+      background: var(--indigo);
+      border-color: var(--indigo);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(55, 48, 163, 0.22);
+    }
+    .expand-btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .expand-btn:hover { background: var(--surface-alt); }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .diff-container.expanded-all .tab-panel {
+      display: block;
+      margin-bottom: 20px;
+    }
+    .diff-container.expanded-all .tab-bar { opacity: 0.55; }
+
+    .file-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+    .file-head {
+      padding: 13px 18px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .file-path {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .file-stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .stat-add { color: var(--emerald); }
+    .stat-del { color: var(--rose); }
+
+    .file-note {
+      padding: 13px 18px;
+      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+    .file-note strong { color: var(--text); }
+
+    .diff-code {
+      margin: 0;
+      padding: 10px 0;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.58;
+      background: #ffffff;
+    }
+    .diff-line {
+      display: block;
+      padding: 0 18px;
+      white-space: pre;
+    }
+    .diff-line.hunk {
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-weight: 600;
+      padding-top: 4px;
+      padding-bottom: 4px;
+      margin-top: 4px;
+      border-top: 1px solid #dbeafe;
+      border-bottom: 1px solid #dbeafe;
+    }
+    .diff-line.add {
+      background: #ecfdf5;
+      color: #065f46;
+    }
+    .diff-line.del {
+      background: #fff1f2;
+      color: #9f1239;
+    }
+    .diff-line.ctx {
+      color: #475569;
+    }
+    .diff-line.cmt {
+      background: #fefce8;
+      color: #854d0e;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 5px 18px;
+      border-left: 3px solid #d97706;
+      white-space: normal;
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 52px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    @media (max-width: 900px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .dir-grid, .explain-grid, .explain-grid.two-col, .commit-grid { grid-template-columns: 1fr; }
+      .hero { padding: 24px 20px; }
+      .card { padding: 18px 16px; }
+    }
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      .topbar, .expand-btn { display: none; }
+      .tab-panel { display: block !important; page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <a href="../" style="color:inherit;display:flex;align-items:center;gap:10px;text-decoration:none;">
+          <span class="brand-badge">PR #23346</span>
+          <span>vllm-ascend · A5 小批量 Eager 多流门控与 DSA 开关修复</span>
+        </a>
+      </div>
+      <nav class="nav-links" aria-label="章节导航">
+        <a href="#overview">全景总览</a>
+        <a href="#problem">① 问题与根因</a>
+        <a href="#design">② 设计思路与取舍</a>
+        <a href="#architecture">③ 代码思路与架构</a>
+        <a href="#benchmark">④ 性能实测与边界</a>
+        <a href="#code-diff">⑤ 逐文件代码精读</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- HERO & EXECUTIVE KPI -->
+    <section class="hero">
+      <div class="eyebrow">Upstream PR Technical Walkthrough · Commits 5c218fa9a → e7a8c8fcd → 0a0348f38</div>
+      <h1>PR #23346: Ascend A5 小批量 Eager 多流重叠动态门控与 DeepSeek-V4.1 Indexer 开关修复</h1>
+      <p class="hero-sub">
+        面向昇腾 Ascend A5 纯 Eager 模式下的小批量（<code>≤ 512</code> tokens across DP，如 DeepSeek-V4.1 Bounded Decoder Replay 尾段 <code>L20–L39</code>）Host-launch 瓶颈，以极简通用的 <strong>7 个生产文件 <code>+102 / -27</code>（净 <code>+75</code> 行）</strong> 构建硬件画像驱动、DP 通信一致、全覆盖 ACLGraph Warmup/Capture 作用域的运行时多流门控，同时修复 <code>AscendDSAV41Impl</code> Indexer 忽略 <code>multistream_dsv4_dsa_overlap=False</code> 的真实缺陷。
+        零改动 <code>platform.py</code> / <code>model_runner.py</code> / <code>_310p/</code>，在 Atlas A5 8 卡实测实现 <strong>+4.47% 稳态 QPS</strong>、<strong>-18.1% 尾段时延</strong>、<strong>-28.2% 设备空闲气泡</strong> 与 <strong>6/6 Greedy Bit-Exact</strong>，CI 达成 <strong>100% Diff Coverage（<code>73/73</code>）</strong>。
+      </p>
+
+      <div class="pill-row">
+        <span class="pill indigo">vllm-project/vllm-ascend#23346</span>
+        <span class="pill sky">3 DCO Commits: 5c218fa9a · e7a8c8fcd · 0a0348f38</span>
+        <span class="pill">12 files (+509 / -27) · 7 prod (+102 / -27) · 4 UT (+390) · 1 RN (+17)</span>
+        <span class="pill emerald">100% Diff Coverage (73/73)</span>
+        <span class="pill emerald">cpu-ut · pre-commit · DCO · RTD Passed</span>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">稳态 QPS (8×A5 950DT)</div>
+          <div class="kpi-value emerald">+4.47%</div>
+          <div class="kpi-desc"><code>6.2481 → 6.5276 req/s</code><br />Overall QPS <strong>+5.10%</strong> · TTFT <strong>-3.3%</strong></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Replay 尾段 L20–L39</div>
+          <div class="kpi-value emerald">-18.1%</div>
+          <div class="kpi-desc"><code>181.7 → 148.8 ms</code> (省 <strong>32.9 ms</strong>)<br />Device Idle 气泡 <strong>-28.2%</strong> (<code>110.1→79.1 ms</code>)</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">生产代码侵入度</div>
+          <div class="kpi-value indigo">+102 / -27</div>
+          <div class="kpi-desc">仅 7 个生产文件（净 <code>+75</code> 行）<br /><code>0</code> 改动 <code>platform.py</code> / <code>model_runner.py</code> / <code>_310p/</code></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">差异覆盖率 &amp; 精度</div>
+          <div class="kpi-value sky">100% (73/73)</div>
+          <div class="kpi-desc">4 个单测文件 <code>+390</code> 行全分支覆盖<br /><strong>6/6</strong> Greedy Bit-Exact · <code>0 GiB</code> 额外显存</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OVERVIEW CARDS -->
+    <section id="overview" class="section">
+      <div class="section-header">
+        <div class="section-title-group">
+          <span class="step-badge">全景目录</span>
+          <h2>核心内容拆解：设计思路 · 代码思路 · 逐文件介绍</h2>
+        </div>
+        <span class="section-meta">点击卡片直接定位对应章节与架构图</span>
+      </div>
+
+      <div class="dir-grid">
+        <a class="dir-card" href="#problem">
+          <div class="dir-card-top">
+            <span class="step-badge rose">一 · 问题剖析</span>
+            <span class="gain-tag">气泡 -28.2% · 真实 Bugfix</span>
+          </div>
+          <h3>小批量 Eager 多流负收益 + Indexer 开关失灵</h3>
+          <p class="dir-kv"><strong>性能痛点：</strong>A5 纯 Eager 小批量（<code>≤ 512</code> tokens，如 DSpark 5-token 尾段 <code>L20–L39</code>）处于 Host-launch bound，切辅助流与 <code>record_event</code>/<code>wait_event</code> 同步开销反超并发收益，制造 <code>110.1 ms</code> 空闲气泡。</p>
+          <p class="dir-kv"><strong>同步修复 Bug：</strong><code>dsa_v41.py</code> 中 <code>_prepare_indexer_inputs</code> 和 <code>_quantize_indexer_query</code> 忽略 <code>multistream_dsv4_dsa_overlap=False</code>，强行切流。</p>
+          <div class="dir-files">
+            <code>dsa_v41.py</code> <code>shared_experts.py</code>
+            <span class="dir-jump">查看多流气泡时序图 →</span>
+          </div>
+        </a>
+
+        <a class="dir-card" href="#design">
+          <div class="dir-card-top">
+            <span class="step-badge">二 · 设计思路</span>
+            <span class="gain-tag indigo">4 项核心架构决策</span>
+          </div>
+          <h3>放弃特化捷径与重型重构，收敛至极简通用 S1</h3>
+          <p class="dir-kv"><strong>方案取舍：</strong>否决“模型侧硬编码 + <code>@property</code> 偷换静态契约”，也否决“改 <code>platform.py</code> + <code>_310p</code> + <code>dsa_cp</code> 的 20 文件重型重构”。</p>
+          <p class="dir-kv"><strong>关键防线：</strong>纯查询函数零侵入 <code>platform.py</code>；优先读 <code>max_tokens_across_dp</code> 防 DP 死锁；三处 <code>aclgraph_capture_scope()</code> 防图捕获误关；仅 A5 设阈值 <code>512</code> 保护 310P。</p>
+          <div class="dir-files">
+            <code>hardware_profile.py</code> <code>ascend_forward_context.py</code>
+            <span class="dir-jump">查看 8 级守卫决策图 →</span>
+          </div>
+        </a>
+
+        <a class="dir-card" href="#architecture">
+          <div class="dir-card-top">
+            <span class="step-badge emerald">三 · 代码思路</span>
+            <span class="gain-tag sky">3 Commits · 7 生产文件</span>
+          </div>
+          <h3>职责清晰的四层调用链与 100% Diff Coverage</h3>
+          <p class="dir-kv"><strong>提交拆分：</strong>Commit 1 独立修复 DSA Indexer 开关 Bug，Commit 2 落地 A5 Eager 通用门控与消费端接线，Commit 3 补充双条目 Release Note。</p>
+          <p class="dir-kv"><strong>零签名重构：</strong><code>AscendSharedExperts</code> 保持静态 <code>multistream_overlap</code> + 显式 <code>use_multistream_overlap()</code>，单测 4 文件 <code>+390</code> 行覆盖全部 73/73 新增可执行行。</p>
+          <div class="dir-files">
+            <span>7 源码 <code>+102/-27</code> · 4 UT <code>+390</code></span>
+            <span class="dir-jump">查看架构与逐文件 Diff →</span>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- SECTION 1: PROBLEM & MOTIVATION -->
+    <section id="problem" class="section">
+      <div class="section-header">
+        <div class="section-title-group">
+          <span class="step-badge rose">第一部分</span>
+          <h2>背景与问题根因：为何小批量 Eager 多流反噬性能？</h2>
+        </div>
+        <span class="section-meta">Ascend A5 Pure Eager (CUDAGraphMode.NONE) · DeepSeek-V4.1 DSpark</span>
+      </div>
+
+      <div class="card">
+        <p style="margin-top:0;">
+          在昇腾 NPU 上，多流重叠（Multistream Overlap，如共享专家侧流 <code>shared_experts_calculation_stream</code> 与 DeepSeek-V4.1 注意力侧流 <code>dsv4_dsa_overlap_stream</code>）的设计初衷是让大算子在 Cube/Vector 队列间并行掩盖计算时延。然而在 <strong>Ascend A5 纯 Eager 模式（<code>CUDAGraphMode.NONE</code>）</strong> 遇到<strong>小批量 Token（每步 ≤ 512 tokens across DP）</strong> 时——最典型的案例是 DeepSeek-V4.1 开启 <code>--swa-bounded-replay</code> 后的 DSpark 5-token 尾段 <code>L20–L39</code>（每卡仅约 <code>256–512</code> tokens）——整个步长已经退化为 <strong>Host 下发受限（Host-launch bound）</strong>。
+        </p>
+        <p>
+          此时单个算子在设备上的执行时长极短，强行在每层插入多次 <code>npu_stream_switch</code>、<code>record_event</code> 与 <code>wait_event</code>，引入的 Host 侧调度与跨流同步开销反而大幅超过并发重叠带来的微弱收益，直接造成大量 <strong>Device Idle 气泡</strong>（<code>L20–L39</code> 尾段 <code>181.7 ms</code> 中高达 <code>110.1 ms</code> 处于设备空闲）。在定位该问题的同时，代码审查还暴露了一个真实的功能缺陷：<code>AscendDSAV41Impl._prepare_indexer_inputs()</code> 与 <code>_quantize_indexer_query()</code> 完全忽略了用户显式配置的 <code>additional_config.multistream_dsv4_dsa_overlap=False</code>，仍无条件切往辅助流并录制跨流事件。
+        </p>
+
+        <!-- DIAGRAM 1: BEFORE VS AFTER MULTISTREAM HOST-LAUNCH OVERHEAD -->
+        <div class="diagram-frame">
+          <svg viewBox="0 0 960 434" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="图 1：Ascend A5 小批量 Eager 多流切流气泡 vs 单流直通时序对比图">
+            <defs>
+              <pattern id="bubble-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="8" height="8" fill="#fff1f2" />
+                <line x1="0" y1="0" x2="0" y2="8" stroke="#fda4af" stroke-width="2.5" />
+              </pattern>
+              <marker id="m-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#be123c" />
+              </marker>
+              <marker id="m-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857" />
+              </marker>
+            </defs>
+
+            <!-- Row 1: Title -->
+            <text x="16" y="24" font-size="14" font-weight="700" fill="#0f172a">图 1 · A5 小批量 Eager（≤ 512 tokens）多流同步气泡 vs 单流直通执行时序对比</text>
+            <!-- Row 2: Dedicated Legend Row (zero overlap with title) -->
+            <g font-size="11.5" font-weight="600" fill="#334155">
+              <rect x="16" y="36" width="12" height="12" rx="3" fill="#e0f2fe" stroke="#0284c7" />
+              <text x="34" y="46">有效 NPU 计算 (短 Kernel)</text>
+              <rect x="194" y="36" width="12" height="12" rx="3" fill="#fef3c7" stroke="#d97706" />
+              <text x="212" y="46">Host 切流 / record_event / wait_event</text>
+              <rect x="482" y="36" width="12" height="12" rx="3" fill="url(#bubble-hatch)" stroke="#e11d48" />
+              <text x="500" y="46">Device Idle 气泡 (110.1 ms)</text>
+              <rect x="706" y="36" width="12" height="12" rx="3" fill="#d1fae5" stroke="#047857" />
+              <text x="724" y="46">单流连续下发 (-18.1% 时延)</text>
+            </g>
+
+            <!-- BEFORE PANEL -->
+            <rect x="12" y="60" width="936" height="176" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+            <rect x="24" y="70" width="136" height="24" rx="6" fill="#fff1f2" stroke="#fecdd3" />
+            <text x="92" y="86" text-anchor="middle" font-size="12" font-weight="700" fill="#be123c">修改前 (Before)</text>
+            <text x="172" y="86" font-size="12" font-weight="600" fill="#64748b">小 batch 强开多流 + Indexer 忽略开关 → 频繁跨流同步主导时间线，L20–L39 = 181.7 ms (Idle 110.1 ms)</text>
+
+            <!-- Lane Labels Before -->
+            <text x="24" y="124" font-size="11.5" font-weight="700" fill="#b45309">Host Dispatch</text>
+            <text x="24" y="137" font-size="10" fill="#64748b">(Python/ACL下发)</text>
+            <text x="24" y="168" font-size="11.5" font-weight="700" fill="#0f172a">Main Stream</text>
+            <text x="24" y="181" font-size="10" fill="#64748b">(Routed/DSA主队列)</text>
+            <text x="24" y="210" font-size="11.5" font-weight="700" fill="#3730a3">Aux Overlap Stream</text>
+            <text x="24" y="223" font-size="10" fill="#64748b">(Shared/DSA辅助流)</text>
+
+            <line x1="154" y1="124" x2="934" y2="124" stroke="#fde68a" stroke-dasharray="3,3" />
+            <line x1="154" y1="168" x2="934" y2="168" stroke="#cbd5e1" stroke-dasharray="3,3" />
+            <line x1="154" y1="210" x2="934" y2="210" stroke="#c7d2fe" stroke-dasharray="3,3" />
+
+            <!-- Host Dispatch Blocks Before -->
+            <rect x="158" y="110" width="96" height="26" rx="5" fill="#fef3c7" stroke="#d97706" />
+            <text x="206" y="127" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">record_event</text>
+
+            <rect x="260" y="110" width="110" height="26" rx="5" fill="#fef3c7" stroke="#d97706" />
+            <text x="315" y="127" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">switch + wait_evt</text>
+
+            <rect x="376" y="110" width="96" height="26" rx="5" fill="#fef3c7" stroke="#d97706" />
+            <text x="424" y="127" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">milestone evt</text>
+
+            <rect x="478" y="110" width="114" height="26" rx="5" fill="#fef3c7" stroke="#d97706" />
+            <text x="535" y="127" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">switch + wait_evt</text>
+
+            <rect x="598" y="110" width="114" height="26" rx="5" fill="#fef3c7" stroke="#d97706" />
+            <text x="655" y="127" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">finalize_done evt</text>
+
+            <rect x="718" y="110" width="108" height="26" rx="5" fill="#fef3c7" stroke="#d97706" />
+            <text x="772" y="127" text-anchor="middle" font-size="10" font-weight="700" fill="#92400e">wait_for_output</text>
+
+            <rect x="832" y="110" width="100" height="26" rx="5" fill="#ffe4e6" stroke="#be123c" />
+            <text x="882" y="127" text-anchor="middle" font-size="10" font-weight="700" fill="#9f1239">Indexer 强切流</text>
+
+            <!-- Main Stream Before (short kernels + huge bubbles) -->
+            <rect x="174" y="153" width="66" height="28" rx="5" fill="#e0f2fe" stroke="#0284c7" />
+            <text x="207" y="171" text-anchor="middle" font-size="10" font-weight="700" fill="#0c4a6e">Router</text>
+
+            <rect x="244" y="153" width="118" height="28" rx="5" fill="url(#bubble-hatch)" stroke="#e11d48" stroke-dasharray="4,2" />
+            <text x="303" y="171" text-anchor="middle" font-size="10" font-weight="700" fill="#be123c">Idle 气泡</text>
+
+            <rect x="366" y="153" width="92" height="28" rx="5" fill="#e0f2fe" stroke="#0284c7" />
+            <text x="412" y="171" text-anchor="middle" font-size="10" font-weight="700" fill="#0c4a6e">Routed MoE</text>
+
+            <rect x="462" y="153" width="136" height="28" rx="5" fill="url(#bubble-hatch)" stroke="#e11d48" stroke-dasharray="4,2" />
+            <text x="530" y="171" text-anchor="middle" font-size="10" font-weight="700" fill="#be123c">Host 下发空窗</text>
+
+            <rect x="602" y="153" width="84" height="28" rx="5" fill="#e0f2fe" stroke="#0284c7" />
+            <text x="644" y="171" text-anchor="middle" font-size="10" font-weight="700" fill="#0c4a6e">DSA Q/RoPE</text>
+
+            <rect x="690" y="153" width="142" height="28" rx="5" fill="url(#bubble-hatch)" stroke="#e11d48" stroke-dasharray="4,2" />
+            <text x="761" y="171" text-anchor="middle" font-size="10" font-weight="700" fill="#be123c">跨流等待 + 气泡</text>
+
+            <rect x="836" y="153" width="96" height="28" rx="5" fill="#e0f2fe" stroke="#0284c7" />
+            <text x="884" y="171" text-anchor="middle" font-size="10" font-weight="700" fill="#0c4a6e">Attn End</text>
+
+            <!-- Aux Stream Before -->
+            <rect x="322" y="196" width="88" height="26" rx="5" fill="#e0e7ff" stroke="#4f46e5" />
+            <text x="366" y="213" text-anchor="middle" font-size="10" font-weight="700" fill="#312e81">Shared GateUp</text>
+
+            <rect x="546" y="196" width="84" height="26" rx="5" fill="#e0e7ff" stroke="#4f46e5" />
+            <text x="588" y="213" text-anchor="middle" font-size="10" font-weight="700" fill="#312e81">Shared Down</text>
+
+            <rect x="780" y="196" width="110" height="26" rx="5" fill="#ffe4e6" stroke="#be123c" />
+            <text x="835" y="213" text-anchor="middle" font-size="10" font-weight="700" fill="#9f1239">Indexer Wt/Quant</text>
+
+            <!-- Sync arrows Before -->
+            <path d="M 240 167 L 318 206" fill="none" stroke="#be123c" stroke-width="1.3" stroke-dasharray="3,2" marker-end="url(#m-rose)" />
+            <path d="M 458 167 L 542 206" fill="none" stroke="#be123c" stroke-width="1.3" stroke-dasharray="3,2" marker-end="url(#m-rose)" />
+            <path d="M 890 196 L 890 183" fill="none" stroke="#be123c" stroke-width="1.3" marker-end="url(#m-rose)" />
+
+            <!-- AFTER PANEL -->
+            <rect x="12" y="248" width="936" height="174" rx="12" fill="#f0fdf4" stroke="#bbf7d0" />
+            <rect x="24" y="258" width="224" height="24" rx="6" fill="#d1fae5" stroke="#6ee7b7" />
+            <text x="136" y="274" text-anchor="middle" font-size="12" font-weight="800" fill="#047857">修改后 (After · PR #23346 S1)</text>
+            <text x="260" y="274" font-size="12" font-weight="600" fill="#065f46">A5 Eager 且 max_tokens_across_dp ≤ 512 → 自动回退单流零事件同步，L20–L39 = 148.8 ms (-18.1%)</text>
+
+            <!-- Lane Labels After -->
+            <text x="24" y="314" font-size="11.5" font-weight="700" fill="#047857">Host Dispatch</text>
+            <text x="24" y="327" font-size="10" fill="#475569">(无切流/无事件)</text>
+            <text x="24" y="362" font-size="11.5" font-weight="700" fill="#0f172a">Main Stream</text>
+            <text x="24" y="375" font-size="10" fill="#475569">(紧凑顺序执行)</text>
+            <text x="24" y="404" font-size="11.5" font-weight="700" fill="#64748b">Aux Overlap Stream</text>
+
+            <line x1="154" y1="314" x2="934" y2="314" stroke="#a7f3d0" stroke-dasharray="3,3" />
+            <line x1="154" y1="362" x2="934" y2="362" stroke="#a7f3d0" stroke-dasharray="3,3" />
+            <line x1="154" y1="404" x2="934" y2="404" stroke="#e2e8f0" stroke-dasharray="3,3" />
+
+            <!-- Host Dispatch After -->
+            <rect x="158" y="300" width="528" height="26" rx="5" fill="#d1fae5" stroke="#059669" />
+            <text x="422" y="317" text-anchor="middle" font-size="11" font-weight="700" fill="#065f46">
+              should_use_multistream_overlap() == False → 跳过 npu_stream_switch / maybe_record_event / wait_event
+            </text>
+
+            <!-- Main Stream After (compact) -->
+            <rect x="158" y="346" width="76" height="32" rx="6" fill="#e0f2fe" stroke="#0284c7" />
+            <text x="196" y="366" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0c4a6e">Router</text>
+
+            <rect x="240" y="346" width="102" height="32" rx="6" fill="#e0f2fe" stroke="#0284c7" />
+            <text x="291" y="366" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0c4a6e">Routed MoE</text>
+
+            <rect x="348" y="346" width="112" height="32" rx="6" fill="#d1fae5" stroke="#047857" stroke-width="1.5" />
+            <text x="404" y="366" text-anchor="middle" font-size="10.5" font-weight="800" fill="#065f46">Shared MLP</text>
+
+            <rect x="466" y="346" width="102" height="32" rx="6" fill="#e0f2fe" stroke="#0284c7" />
+            <text x="517" y="366" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0c4a6e">DSA Q/KV/RoPE</text>
+
+            <rect x="574" y="346" width="118" height="32" rx="6" fill="#d1fae5" stroke="#047857" stroke-width="1.5" />
+            <text x="633" y="366" text-anchor="middle" font-size="10.5" font-weight="800" fill="#065f46">Indexer Q/W/Quant</text>
+
+            <!-- Saved Time Block -->
+            <rect x="706" y="302" width="224" height="76" rx="9" fill="#ffffff" stroke="#059669" stroke-width="1.8" stroke-dasharray="5,3" />
+            <text x="818" y="328" text-anchor="middle" font-size="13" font-weight="800" fill="#047857">L20–L39 净省 32.9 ms</text>
+            <text x="818" y="348" text-anchor="middle" font-size="11.5" font-weight="700" fill="#065f46">尾段时延 -18.1% (181.7→148.8)</text>
+            <text x="818" y="366" text-anchor="middle" font-size="11" fill="#059669">Device Idle -28.2% (110.1→79.1)</text>
+
+            <!-- Aux Stream Idle Note -->
+            <text x="422" y="408" text-anchor="middle" font-size="11" font-weight="600" fill="#64748b">
+              （小批量 Eager 下辅助流零调度、零事件；&gt; 512 tokens 或 ACLGraph Warmup/Capture/Replay 自动恢复全量多流重叠）
+            </text>
+          </svg>
+          <div class="diagram-caption">
+            小批量 Eager 步长受限于 Host 下发延迟而非算力；跳过无效多流切流与跨流事件同步后，不仅将 <code>L20–L39</code> 设备空闲气泡压降 <strong>-28.2%</strong>，还通过统一门控修复了 <code>dsa_v41.py</code> Indexer 忽略关闭配置的问题。
+          </div>
+        </div>
+
+        <div class="explain-grid">
+          <div class="explain-box rose">
+            <h4>① Host-Launch Bound 下多流重叠的负收益</h4>
+            <p>当 A5 纯 Eager 单步仅处理 <code>≤ 512</code> tokens 时，Shared Experts 与 DSA Indexer 的单算子设备耗时极短；多流引入的 <code>record_event</code>、<code>npu_stream_switch</code> 与 <code>wait_event</code> 同步点放大了 Host 下发空窗，反而把尾段 <code>L20–L39</code> 拖慢 <code>32.9 ms</code>。</p>
+          </div>
+          <div class="explain-box amber">
+            <h4>② 顺带捕获并修复 <code>dsa_v41.py</code> 真实 Bug</h4>
+            <p>修改前，<code>AscendDSAV41Impl._prepare_indexer_inputs()</code> 和 <code>_quantize_indexer_query()</code> 未检查 <code>multistream_dsv4_dsa_overlap</code>，即使在 A3/A5 上显式配置为 <code>False</code> 仍会切到 <code>dsv4_dsa_overlap_stream()</code> 并挂 <code>quantize_done</code> 事件。</p>
+          </div>
+          <div class="explain-box emerald">
+            <h4>③ 保持 <code>#21830</code> 融合快路径绝对优先</h4>
+            <p>修复 Indexer 单流路径时，严格把 <code>if not self._use_multistream_overlap():</code> 放在 <code>if getattr(indexer, "fused_prologue_qw", None) is not None:</code> <strong>之后</strong>，确保融合算子快路径在多流关/开两种模式下都优先命中且零事件开销。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: DESIGN THINKING & TRADE-OFFS -->
+    <section id="design" class="section">
+      <div class="section-header">
+        <div class="section-title-group">
+          <span class="step-badge">第二部分</span>
+          <h2>设计思路：为什么放弃捷径与重型重构，锁定极简通用方案 S1？</h2>
+        </div>
+        <span class="section-meta">方案演进横评 · 4 大核心架构决策 · 8 级守卫决策树</span>
+      </div>
+
+      <div class="card">
+        <h3>一、方案演进与架构取舍（为什么选 S1？）</h3>
+        <p style="margin-top:0;">
+          面对“小批量 Eager 关闭多流”的需求，工程上最容易滑向两个极端：要么图省事在特定模型里打补丁，要么过度抽象改动半个代码库。PR #23346 在落地前系统评估了三代方案，最终收敛为最小侵入、最通用且安全边界最清晰的 <strong>方案 S1</strong>：
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>候选方案</th>
+                <th>核心思路</th>
+                <th>主要问题 / 风险</th>
+                <th>结论</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-fail">
+                <td><strong>方案 A · 模型特化捷径</strong></td>
+                <td>在 <code>deepseek_v41_decoder_replay_state.py</code> 硬写 replay 定制开关，并将 <code>AscendSharedExperts.multistream_overlap</code> 偷换成动态 <code>@property</code></td>
+                <td>
+                  1. <strong>定制不通用</strong>：只对 DeepSeek-V4.1 bounded replay 生效，漏掉 <code>default.py</code> 与其他所有 A5 小批量 Eager 模型/场景；<br />
+                  2. <strong>破坏属性契约</strong>：<code>multistream_overlap</code> 在 <code>__init__</code> 期间用于静态注册权重校验钩子，且存在直接属性读写，改为动态 <code>@property</code> 隐式依赖运行时上下文，破坏静态语义。
+                </td>
+                <td><span class="badge-fail">放弃</span></td>
+              </tr>
+              <tr class="row-fail">
+                <td><strong>方案 B · 重型跨层重构</strong></td>
+                <td>修改 <code>platform.py</code>、<code>worker/v2/utils.py</code>、<code>_310p/</code>、<code>dsa_v1.py</code>、<code>dsa_cp.py</code> 等约 20 个文件，在平台层引入全局多流状态字段并全面改造所有后端</td>
+                <td>
+                  1. <strong>过度扩散</strong>：横跨约 8 个 CODEOWNERS 领域，评审与维护摩擦极大；<br />
+                  2. <strong>平台/场景反优化</strong>：310P 在 <code>#20239</code> 明确受益于小 batch 多流重叠，不可误关；<code>dsa_cp.py</code> 服务于长序列上下文并行，并非小批量 Eager 场景。
+                </td>
+                <td><span class="badge-fail">放弃</span></td>
+              </tr>
+              <tr class="row-win">
+                <td><strong>方案 S1 · 最终入库 ★</strong></td>
+                <td><code>HardwareProfile</code> 声明硬件阈值（仅 A5=<code>512</code>，其余=<code>0</code>）+ <code>ascend_forward_context.py</code> 纯查询门控 + <code>aclgraph_utils.py</code> 三处捕获作用域 + 消费端显式方法门控</td>
+                <td>
+                  1. 仅 <strong>7 个生产文件（<code>+102 / -27</code>，净 <code>+75</code> 行）</strong>，<code>0</code> 改动 <code>platform.py</code> / <code>model_runner.py</code> / <code>_310p/</code> / <code>dsa_cp.py</code>；<br />
+                  2. 天然覆盖所有 A5 小批量 Eager 入口，DP 通信防死锁，ACLGraph Warmup/Capture 零误关，100% Diff Coverage。
+                </td>
+                <td><span class="badge-ok">最终采纳 ★</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- DIAGRAM 2: 8-STAGE DECISION PIPELINE -->
+        <h3 style="margin-top:24px;">二、核心门控 <code>should_use_multistream_overlap()</code> 8 级安全短路决策流</h3>
+        <div class="diagram-frame">
+          <svg viewBox="0 0 960 396" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="图 2：should_use_multistream_overlap() 8 级守卫决策流水线与安全短路逻辑">
+            <defs>
+              <marker id="m2-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+              </marker>
+              <marker id="m2-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857" />
+              </marker>
+              <marker id="m2-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#3730a3" />
+              </marker>
+              <marker id="m2-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#be123c" />
+              </marker>
+            </defs>
+
+            <!-- Row 1: Title -->
+            <text x="16" y="24" font-size="14" font-weight="700" fill="#0f172a">图 2 · should_use_multistream_overlap() 纯查询函数 8 级短路守卫流水线</text>
+            <!-- Row 2: Dedicated Legend -->
+            <g font-size="11.5" font-weight="600" fill="#334155">
+              <rect x="16" y="36" width="12" height="12" rx="3" fill="#eef2ff" stroke="#4f46e5" />
+              <text x="34" y="46">前置硬件/作用域/上下文守卫（命中即短路返回 True）</text>
+              <rect x="352" y="36" width="12" height="12" rx="3" fill="#ecfdf5" stroke="#059669" />
+              <text x="370" y="46">保持多流重叠 (return True)</text>
+              <rect x="556" y="36" width="12" height="12" rx="3" fill="#fff1f2" stroke="#e11d48" />
+              <text x="574" y="46">A5 小批量 Eager 关多流 (return False)</text>
+            </g>
+
+            <!-- TOP ROW: Stages 1 to 4 (left to right) -->
+            <!-- Stage 1 -->
+            <rect x="16" y="64" width="212" height="84" rx="10" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5" />
+            <text x="28" y="84" font-size="11" font-weight="800" fill="#3730a3">① 硬件画像阈值</text>
+            <text x="28" y="102" font-size="10.2" font-family="monospace" fill="#1e293b">max_disabled_tokens &lt;= 0</text>
+            <text x="28" y="120" font-size="10" fill="#475569">A2 / A3 / 310P 默认 0</text>
+            <text x="28" y="136" font-size="10" font-weight="700" fill="#047857">A5 = 512 才继续 ↓</text>
+
+            <path d="M 228 106 L 254 106" stroke="#475569" stroke-width="1.7" marker-end="url(#m2-slate)" />
+
+            <!-- Stage 2 -->
+            <rect x="260" y="64" width="212" height="84" rx="10" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5" />
+            <text x="272" y="84" font-size="11" font-weight="800" fill="#3730a3">② ACLGraph 捕获作用域</text>
+            <text x="272" y="102" font-size="10.2" font-family="monospace" fill="#1e293b">_IN_ACLGRAPH_CAPTURE.get()</text>
+            <text x="272" y="120" font-size="10" fill="#475569">aclgraph_utils.py 三处嵌套</text>
+            <text x="272" y="136" font-size="10" font-weight="700" fill="#047857">保护 Warmup &amp; Capture</text>
+
+            <path d="M 472 106 L 498 106" stroke="#475569" stroke-width="1.7" marker-end="url(#m2-slate)" />
+
+            <!-- Stage 3 -->
+            <rect x="504" y="64" width="208" height="84" rx="10" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5" />
+            <text x="516" y="84" font-size="11" font-weight="800" fill="#3730a3">③ 上下文可用性</text>
+            <text x="516" y="102" font-size="10.2" font-family="monospace" fill="#1e293b">!is_forward_context_avail()</text>
+            <text x="516" y="120" font-size="10" fill="#475569">单测 / 上下文外直接放行</text>
+            <text x="516" y="136" font-size="10" font-weight="700" fill="#047857">零异常安全兜底</text>
+
+            <path d="M 712 106 L 738 106" stroke="#475569" stroke-width="1.7" marker-end="url(#m2-slate)" />
+
+            <!-- Stage 4 -->
+            <rect x="744" y="64" width="200" height="84" rx="10" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5" />
+            <text x="756" y="84" font-size="11" font-weight="800" fill="#3730a3">④ 运行模式校验</text>
+            <text x="756" y="102" font-size="10.2" font-family="monospace" fill="#1e293b">cudagraph_runtime_mode</text>
+            <text x="756" y="118" font-size="10.2" font-family="monospace" fill="#1e293b">  != CUDAGraphMode.NONE</text>
+            <text x="756" y="136" font-size="10" font-weight="700" fill="#047857">FULL / PIECEWISE 放行</text>
+
+            <!-- Connector Row 1 -> Row 2 (right side down) -->
+            <path d="M 844 148 L 844 186" stroke="#475569" stroke-width="1.8" marker-end="url(#m2-slate)" />
+            <text x="854" y="172" font-size="10.5" font-weight="700" fill="#334155">纯 Eager</text>
+
+            <!-- BOTTOM ROW: Stages 5, 6, 7, 8 (right to left -> or clean left-to-right via bus) -->
+            <!-- Actually let's flow right-to-left on row 2 for S-curve clarity -->
+            <!-- Stage 5 (Right) -->
+            <rect x="744" y="192" width="200" height="86" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" />
+            <text x="756" y="212" font-size="11" font-weight="800" fill="#0369a1">⑤ extra 字典校验</text>
+            <text x="756" y="230" font-size="10.2" font-family="monospace" fill="#1e293b">extra = getattr(ctx,</text>
+            <text x="756" y="245" font-size="10.2" font-family="monospace" fill="#1e293b">  "additional_kwargs")</text>
+            <text x="756" y="264" font-size="10" fill="#475569">非 dict 直接返回 True</text>
+
+            <path d="M 744 235 L 718 235" stroke="#475569" stroke-width="1.7" marker-end="url(#m2-slate)" />
+
+            <!-- Stage 6 (Center-Right) -->
+            <rect x="504" y="192" width="208" height="86" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5" />
+            <text x="516" y="212" font-size="11" font-weight="800" fill="#0369a1">⑥ Profile / Capture 标记</text>
+            <text x="516" y="230" font-size="10.2" font-family="monospace" fill="#1e293b">extra.get("in_profile_run")</text>
+            <text x="516" y="245" font-size="10.2" font-family="monospace" fill="#1e293b">or extra.get("capturing")</text>
+            <text x="516" y="264" font-size="10" font-weight="700" fill="#b45309">绝不误读 GPU ctx.capturing</text>
+
+            <path d="M 504 235 L 478 235" stroke="#475569" stroke-width="1.7" marker-end="url(#m2-slate)" />
+
+            <!-- Stage 7 (Center-Left) -->
+            <rect x="260" y="192" width="212" height="86" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.6" />
+            <text x="272" y="212" font-size="11" font-weight="800" fill="#b45309">⑦ DP 一致 Token 数读取</text>
+            <text x="272" y="230" font-size="10.2" font-family="monospace" fill="#1e293b">max_tokens_across_dp</text>
+            <text x="272" y="246" font-size="10.2" font-family="monospace" fill="#475569">  fallback → num_tokens</text>
+            <text x="272" y="264" font-size="10" font-weight="700" fill="#92400e">若均为 None → 返回 True</text>
+
+            <path d="M 260 235 L 234 235" stroke="#475569" stroke-width="1.7" marker-end="url(#m2-slate)" />
+
+            <!-- Stage 8 (Left: Final Decision) -->
+            <rect x="16" y="192" width="212" height="86" rx="10" fill="#ffffff" stroke="#3730a3" stroke-width="2" />
+            <rect x="16" y="192" width="212" height="24" rx="10" fill="#3730a3" />
+            <text x="122" y="208" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">⑧ 阈值终判 (A5 Pure Eager)</text>
+            <text x="122" y="238" text-anchor="middle" font-size="12" font-family="monospace" font-weight="800" fill="#0f172a">num_tokens &gt; 512 ?</text>
+            <text x="122" y="262" text-anchor="middle" font-size="10.5" fill="#475569">全 DP Rank 同口径一致判定</text>
+
+            <!-- Final Output Boxes (Bottom Row) -->
+            <path d="M 70 278 L 70 314" stroke="#be123c" stroke-width="2" marker-end="url(#m2-rose)" />
+            <text x="78" y="302" font-size="10.5" font-weight="800" fill="#be123c">≤ 512 (False)</text>
+
+            <path d="M 180 278 L 180 314 L 502 314 L 502 320" fill="none" stroke="#047857" stroke-width="2" marker-end="url(#m2-emerald)" />
+            <text x="336" y="308" text-anchor="middle" font-size="10.5" font-weight="800" fill="#047857">&gt; 512 或任一前置守卫 ①–⑦ 命中 (True)</text>
+
+            <rect x="16" y="322" width="430" height="62" rx="10" fill="#fff1f2" stroke="#e11d48" stroke-width="1.6" />
+            <text x="231" y="345" text-anchor="middle" font-size="12.5" font-weight="800" fill="#9f1239">return False · 动态关闭多流重叠（单流直通）</text>
+            <text x="231" y="366" text-anchor="middle" font-size="11" fill="#be123c">跳过辅助流切换与 record_event / wait_event，消除小 batch Host 气泡</text>
+
+            <rect x="470" y="322" width="474" height="62" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" />
+            <text x="707" y="345" text-anchor="middle" font-size="12.5" font-weight="800" fill="#065f46">return True · 保持原有多流并发重叠</text>
+            <text x="707" y="366" text-anchor="middle" font-size="11" fill="#047857">非 A5 / 大批量 Eager / ACLGraph Warmup·Capture·Replay / Profile Run 零回归</text>
+          </svg>
+          <div class="diagram-caption">
+            8 级纯查询短路逻辑均读取内存态 Python/ContextVar 字段，热路径<strong>不调用任何 NPU Runtime API</strong>（如 <code>torch.npu.is_current_stream_capturing()</code>），且 18 组真值表已由 <code>test_eager_multistream_overlap.py</code> 全数覆盖。
+          </div>
+        </div>
+
+        <h3 style="margin-top:20px;">三、支撑 S1 方案的 4 项关键架构决策</h3>
+        <div class="explain-grid two-col">
+          <div class="explain-box indigo">
+            <h4>决策 1：零侵入 <code>platform.py</code>，纯查询函数复用既有上下文</h4>
+            <p>不向 <code>ForwardContext</code> 或 <code>platform.py</code> 新增任何状态字段或配置项；<code>should_use_multistream_overlap()</code> 直接读取既有 <code>cudagraph_runtime_mode</code>、<code>extra["capturing"]</code>、<code>extra["in_profile_run"]</code> 与 <code>extra["max_tokens_across_dp"]</code> / <code>extra["num_tokens"]</code>。尤其注意：故意<strong>不读 GPU 侧 <code>ctx.capturing</code> 属性</strong>（UT 中专门有 <code>gpu_capturing=True → expected=False</code> 反向用例），严格对齐 Ascend <code>_EXTRA_CTX.capturing</code> 语义。</p>
+          </div>
+
+          <div class="explain-box amber">
+            <h4>决策 2：优先 <code>max_tokens_across_dp</code> 杜绝 DP 集体通信死锁</h4>
+            <p>在 <code>FINE_GRAINED_TENSOR_PARALLEL</code> / <code>SEQUENCE_PARALLEL_ONLY</code> 模式下，开启多流时 SP/TP Gather 通过 <code>prepare_input_before_routed</code> 落在 EP collective <strong>之前</strong>，ReduceScatter 在辅助流等待 <code>routed_finalize_done</code> 后执行；关闭多流时则在主流 EP collective <strong>之后</strong>执行。若某步 Rank 0 本地仅 16 tokens 而 Rank 1 有 513 tokens，按本地 <code>num_tokens</code> 决策会导致两卡集合通信序错位死锁！因此与 <code>select_moe_comm_method()</code> 保持同口径，<strong>严格优先读 <code>max_tokens_across_dp</code></strong>，保证全 DP 域一致。</p>
+          </div>
+
+          <div class="explain-box sky">
+            <h4>决策 3：三处嵌套 <code>aclgraph_capture_scope()</code> 全覆盖 Warmup/Capture</h4>
+            <p>不能只靠 <code>cudagraph_runtime_mode != NONE</code> 判断是否在构图：MRv2 FULL graph 在 warmup 与 capture 阶段均以 <code>CUDAGraphMode.NONE</code> 执行，且 <code>multi_module_mtp</code> / <code>target_dependent_ar</code> 的 <code>init_breakable_cg_runner</code> 会绕过 <code>ModelWithContext</code>。本 PR 仿照 <code>_MRV2_IN_PROFILE_RUN</code> 新增 <code>ContextVar</code> <code>_IN_ACLGRAPH_CAPTURE</code> 与可嵌套 <code>aclgraph_capture_scope()</code>，在 <code>aclgraph_utils.py</code> 三处（<code>ModelAclGraphManager.capture</code>、<code>ModelWithContext.forward</code>、<code>model_capture_wrapper</code>）统一保护，<strong>0 改动 <code>model_runner.py</code></strong>，且热路径免除昂贵的 <code>is_current_stream_capturing()</code> 查询。</p>
+          </div>
+
+          <div class="explain-box emerald">
+            <h4>决策 4：<code>HardwareProfile</code> 硬件隔离 + 保留静态属性契约</h4>
+            <p>仅 Ascend A5 声明具名常量 <code>A5_EAGER_MULTISTREAM_OVERLAP_MAX_DISABLED_TOKENS = 512</code>，A2/A3/310P 默认 <code>0</code>，彻底保护 310P 在 <code>#20239</code> 落地的小 batch 多流优化不回退。在消费端，<code>AscendSharedExperts</code> 保留纯静态布尔属性 <code>self.multistream_overlap</code>（维护 <code>__init__</code> 权重校验钩子与历史契约），新增显式方法 <code>use_multistream_overlap()</code>；<code>fused_moe.py</code> 经由 <code>_shared_multistream_enabled()</code> 兼容外部 stub/legacy 对象，实现 <strong>0 改动 <code>_310p/</code></strong>。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: CODE ARCHITECTURE & COMMITS -->
+    <section id="architecture" class="section">
+      <div class="section-header">
+        <div class="section-title-group">
+          <span class="step-badge emerald">第三部分</span>
+          <h2>代码思路：3 个独立 Commit 拆分与 7 生产文件分层协作全景</h2>
+        </div>
+        <span class="section-meta">3 DCO Commits · 4-Layer Architecture · Zero Circular Dependency</span>
+      </div>
+
+      <div class="card">
+        <h3>一、3 个独立 DCO Commit 的职责边界</h3>
+        <div class="commit-grid">
+          <div class="commit-card">
+            <div class="commit-head">
+              <span class="commit-sha">5c218fa9a</span>
+              <span class="badge-fail">Commit 1 · BugFix</span>
+            </div>
+            <p class="commit-title"><code>fix(attention): respect multistream_dsv4_dsa_overlap in DeepSeek V4.1 indexer</code></p>
+            <p class="commit-desc">独立修复 <code>dsa_v41.py</code> 中 <code>_prepare_indexer_inputs</code> 与 <code>_quantize_indexer_query</code> 忽略 <code>multistream_dsv4_dsa_overlap=False</code> 的缺陷，保留 <code>fused_prologue_qw</code> 融合快路径优先权，并在 <code>test_deepseek_v41_preprocess.py</code> 添加单/多流回归单测。</p>
+          </div>
+
+          <div class="commit-card">
+            <div class="commit-head">
+              <span class="commit-sha">e7a8c8fcd</span>
+              <span class="badge-ok">Commit 2 · Perf</span>
+            </div>
+            <p class="commit-title"><code>perf(eager): disable multistream overlap for small eager batches on A5</code></p>
+            <p class="commit-desc">落地完整 A5 小批量 Eager 动态门控闭环：<code>hardware_profile.py</code> → <code>ascend_forward_context.py</code> → <code>aclgraph_utils.py</code> → 4 个运行时消费端（<code>shared_experts.py</code> / <code>fused_moe.py</code> / <code>moe_mlp.py</code> / <code>dsa_v41.py</code>）+ <code>test_eager_multistream_overlap.py</code> 与 2 个 AST 沙盒单测适配。</p>
+          </div>
+
+          <div class="commit-card">
+            <div class="commit-head">
+              <span class="commit-sha">0a0348f38</span>
+              <span class="badge-info">Commit 3 · Docs</span>
+            </div>
+            <p class="commit-title"><code>docs(release-notes): add fragment for #23346</code></p>
+            <p class="commit-desc">按社区发布规范新增 <code>release_notes/fragments/23346.yaml</code>，分别登记 <code>performance</code>（硬件标签 <code>[A5]</code>）与 <code>bugfix</code>（模型标签 <code>deepseek-v4.1</code>）两条用户可见变更记录。</p>
+          </div>
+        </div>
+
+        <!-- DIAGRAM 3: 7-FILE LAYERED ARCHITECTURE -->
+        <h3>二、7 个生产源码文件分层协作与调用链全景图</h3>
+        <div class="diagram-frame">
+          <svg viewBox="0 0 960 468" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="图 3：PR #23346 7 个生产源码文件四层架构与调用链关系图">
+            <defs>
+              <marker id="m3-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#3730a3" />
+              </marker>
+              <marker id="m3-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0369a1" />
+              </marker>
+              <marker id="m3-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857" />
+              </marker>
+            </defs>
+
+            <!-- Row 1: Title -->
+            <text x="16" y="24" font-size="14" font-weight="700" fill="#0f172a">图 3 · 7 个生产文件四层解耦架构（+102 / -27，零循环依赖）</text>
+            <!-- Row 2: Dedicated Legend -->
+            <g font-size="11.5" font-weight="600" fill="#334155">
+              <rect x="16" y="36" width="12" height="12" rx="3" fill="#eef2ff" stroke="#4f46e5" />
+              <text x="34" y="46">L1 硬件画像配置</text>
+              <rect x="164" y="36" width="12" height="12" rx="3" fill="#f0f9ff" stroke="#0284c7" />
+              <text x="182" y="46">L2 门控中枢与图捕获作用域</text>
+              <rect x="366" y="36" width="12" height="12" rx="3" fill="#ecfdf5" stroke="#059669" />
+              <text x="384" y="46">L3 MoE 共享专家运行时消费端</text>
+              <rect x="588" y="36" width="12" height="12" rx="3" fill="#fffbeb" stroke="#d97706" />
+              <text x="606" y="46">L4 DeepSeek-V4.1 DSA 消费端</text>
+            </g>
+
+            <!-- LAYER 1: Hardware Profile -->
+            <rect x="16" y="64" width="278" height="124" rx="11" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.6" />
+            <rect x="16" y="64" width="278" height="26" rx="11" fill="#3730a3" />
+            <text x="155" y="81" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">L1 · device/hardware_profile.py (+5/-0)</text>
+            <text x="28" y="109" font-size="10.5" font-family="monospace" font-weight="700" fill="#312e81">A5_EAGER_MULTISTREAM_OVERLAP_</text>
+            <text x="28" y="124" font-size="10.5" font-family="monospace" font-weight="700" fill="#312e81">  MAX_DISABLED_TOKENS = 512</text>
+            <text x="28" y="146" font-size="10.5" fill="#334155">• Atlas A5: 阈值 = 512</text>
+            <text x="28" y="164" font-size="10.5" fill="#334155">• A2 / A3 / 310P: 默认 0（保持原样）</text>
+            <text x="28" y="180" font-size="10" font-weight="700" fill="#047857">不侵入 _310p/，保护 #20239</text>
+
+            <!-- Arrow L1 -> L2a -->
+            <path d="M 294 126 L 330 126" stroke="#3730a3" stroke-width="1.8" marker-end="url(#m3-indigo)" />
+
+            <!-- LAYER 2a: Forward Context -->
+            <rect x="336" y="64" width="302" height="124" rx="11" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.7" />
+            <rect x="336" y="64" width="302" height="26" rx="11" fill="#0369a1" />
+            <text x="487" y="81" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">L2 · ascend_forward_context.py (+44/-1)</text>
+            <text x="348" y="109" font-size="10.5" font-family="monospace" font-weight="700" fill="#0c4a6e">_IN_ACLGRAPH_CAPTURE: ContextVar[bool]</text>
+            <text x="348" y="127" font-size="10.5" font-family="monospace" font-weight="700" fill="#0c4a6e">aclgraph_capture_scope()  # 可嵌套复位</text>
+            <text x="348" y="148" font-size="10.5" font-family="monospace" font-weight="700" fill="#0369a1">should_use_multistream_overlap() -&gt; bool</text>
+            <text x="348" y="166" font-size="10" fill="#334155">• 纯查询 8 级守卫 · 优先 max_tokens_across_dp</text>
+            <text x="348" y="180" font-size="10" font-weight="700" fill="#b45309">• 零改动 platform.py · 不读 GPU ctx.capturing</text>
+
+            <!-- Arrow L2b -> L2a -->
+            <path d="M 672 126 L 644 126" stroke="#0369a1" stroke-width="1.8" marker-end="url(#m3-sky)" />
+
+            <!-- LAYER 2b: ACLGraph Utils -->
+            <rect x="678" y="64" width="266" height="124" rx="11" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.6" />
+            <rect x="678" y="64" width="266" height="26" rx="11" fill="#0284c7" />
+            <text x="811" y="81" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">L2 · worker/v2/aclgraph_utils.py (+8/-6)</text>
+            <text x="690" y="108" font-size="10.5" font-weight="700" fill="#0c4a6e">三处嵌套 aclgraph_capture_scope()：</text>
+            <text x="690" y="126" font-size="10.2" font-family="monospace" fill="#1e293b">1. ModelAclGraphManager.capture</text>
+            <text x="690" y="143" font-size="10.2" font-family="monospace" fill="#1e293b">2. ModelWithContext.forward</text>
+            <text x="690" y="160" font-size="10.2" font-family="monospace" fill="#1e293b">3. model_capture_wrapper</text>
+            <text x="690" y="179" font-size="10" font-weight="700" fill="#047857">全覆盖 Warmup/Capture · 0 改 model_runner</text>
+
+            <!-- Distribution Bus from L2a to L3 & L4 -->
+            <line x1="487" y1="188" x2="487" y2="218" stroke="#0369a1" stroke-width="2" />
+            <line x1="132" y1="218" x2="824" y2="218" stroke="#0369a1" stroke-width="2" />
+            <path d="M 132 218 L 132 240" stroke="#047857" stroke-width="1.8" marker-end="url(#m3-emerald)" />
+            <path d="M 374 218 L 374 240" stroke="#047857" stroke-width="1.8" marker-end="url(#m3-emerald)" />
+            <path d="M 604 218 L 604 240" stroke="#047857" stroke-width="1.8" marker-end="url(#m3-emerald)" />
+            <path d="M 824 218 L 824 240" stroke="#0369a1" stroke-width="1.8" marker-end="url(#m3-sky)" />
+
+            <!-- LAYER 3a: shared_experts.py -->
+            <rect x="16" y="246" width="232" height="174" rx="11" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" />
+            <rect x="16" y="246" width="232" height="26" rx="11" fill="#047857" />
+            <text x="132" y="263" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">L3 · shared_experts.py (+17/-12)</text>
+            <text x="26" y="290" font-size="10.2" font-family="monospace" font-weight="700" fill="#065f46">use_multistream_overlap()</text>
+            <text x="26" y="308" font-size="10" fill="#334155">• 保留静态 multistream_overlap</text>
+            <text x="26" y="324" font-size="10" fill="#334155">• 门控 6 处 helper + forward()</text>
+            <text x="26" y="340" font-size="10" fill="#334155">• forward 单次缓存 use_overlap</text>
+            <text x="26" y="356" font-size="10" fill="#334155">• 保证 SP/TP gather &amp; RS 序一致</text>
+            <text x="26" y="376" font-size="9.8" font-family="monospace" fill="#047857">prepare_input_async / before_routed</text>
+            <text x="26" y="391" font-size="9.8" font-family="monospace" fill="#047857">_wait_for_milestone / router_overlap</text>
+            <text x="26" y="406" font-size="9.8" font-family="monospace" fill="#047857">enqueue_gate_up_after_router</text>
+
+            <!-- LAYER 3b: fused_moe.py -->
+            <rect x="262" y="246" width="224" height="174" rx="11" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" />
+            <rect x="262" y="246" width="224" height="26" rx="11" fill="#047857" />
+            <text x="374" y="263" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">L3 · fused_moe.py (+9/-2)</text>
+            <text x="272" y="290" font-size="10.2" font-family="monospace" font-weight="700" fill="#065f46">_shared_multistream_enabled()</text>
+            <text x="272" y="310" font-size="10" fill="#334155">• 优先调 use_multistream_overlap()</text>
+            <text x="272" y="326" font-size="10" fill="#334155">• 回退 getattr(multistream_overlap)</text>
+            <text x="272" y="342" font-size="10" fill="#334155">  无缝兼容外部 stub / legacy 类</text>
+            <text x="272" y="366" font-size="10" font-weight="700" fill="#065f46">接线两处 MoERunner 判定点：</text>
+            <text x="272" y="384" font-size="9.8" font-family="monospace" fill="#047857">_can_overlap_sp_shared_with()</text>
+            <text x="272" y="400" font-size="9.8" font-family="monospace" fill="#047857">_prepare_shared_for_router_overlap()</text>
+
+            <!-- LAYER 3c: moe_mlp.py -->
+            <rect x="500" y="246" width="208" height="174" rx="11" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" />
+            <rect x="500" y="246" width="208" height="26" rx="11" fill="#047857" />
+            <text x="604" y="263" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">L3 · moe_mlp.py (+6/-5)</text>
+            <text x="510" y="290" font-size="10.2" font-family="monospace" font-weight="700" fill="#065f46">maybe_record_event()</text>
+            <text x="510" y="310" font-size="10.2" font-family="monospace" fill="#1e293b">if overlap and</text>
+            <text x="510" y="325" font-size="10.2" font-family="monospace" fill="#1e293b">  should_use_multistream...():</text>
+            <text x="510" y="344" font-size="10" fill="#334155">• 关多流时跳过昂贵 record_event</text>
+            <text x="510" y="362" font-size="10" fill="#334155">• 保留 get_ascend_config() 抛</text>
+            <text x="510" y="378" font-size="10" fill="#334155">  RuntimeError 时的旧录制兜底</text>
+            <text x="510" y="398" font-size="10" font-weight="700" fill="#047857">与 shared_experts 同步点 1:1 对齐</text>
+
+            <!-- LAYER 4: dsa_v41.py -->
+            <rect x="722" y="246" width="222" height="174" rx="11" fill="#fffbeb" stroke="#d97706" stroke-width="1.6" />
+            <rect x="722" y="246" width="222" height="26" rx="11" fill="#b45309" />
+            <text x="833" y="263" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">L4 · attention/dsa_v41.py (+13/-1)</text>
+            <text x="732" y="290" font-size="10.2" font-family="monospace" font-weight="700" fill="#92400e">_use_multistream_overlap()</text>
+            <text x="732" y="309" font-size="10" fill="#334155">① <code>_preprocess()</code>: 跳过多流 QKV</text>
+            <text x="732" y="327" font-size="10" fill="#334155">② <code>_prepare_indexer_inputs()</code>:</text>
+            <text x="732" y="343" font-size="9.8" fill="#475569">   保留 fused_prologue_qw 优先</text>
+            <text x="732" y="358" font-size="9.8" fill="#475569">   单流执行 query/rope/weights</text>
+            <text x="732" y="376" font-size="10" fill="#334155">③ <code>_quantize_indexer_query()</code>:</text>
+            <text x="732" y="392" font-size="9.8" fill="#475569">   单流量化，quantize_done=None</text>
+            <text x="732" y="409" font-size="10" font-weight="700" fill="#b45309">同时修复配置开关失灵 Bug ✓</text>
+
+            <!-- Bottom Summary Ribbon -->
+            <rect x="16" y="430" width="928" height="28" rx="7" fill="#f1f5f9" stroke="#cbd5e1" />
+            <text x="480" y="448" text-anchor="middle" font-size="11" font-weight="700" fill="#334155">
+              零触碰清单：platform.py · worker/v2/utils.py · _310p/ · dsa_v1.py · dsa_cp.py · deepseek_v41_decoder_replay_state.py · model_runner.py
+            </text>
+          </svg>
+          <div class="diagram-caption">
+            控制流严格单向：硬件画像（L1）→ 纯查询门控与捕获作用域（L2）→ MoE 共享专家 / DSA 注意力消费端（L3/L4），无循环依赖且无需改动任何上层模型或 Runner 签名。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: BENCHMARK & SCOPE -->
+    <section id="benchmark" class="section">
+      <div class="section-header">
+        <div class="section-title-group">
+          <span class="step-badge amber">第四部分</span>
+          <h2>Atlas A5 真机性能实测与客观适用边界</h2>
+        </div>
+        <span class="section-meta">8×Ascend 950DT · DP8/TP1/EP8/PCP1 · 1P Pure-Prefill Eager · C=32</span>
+      </div>
+
+      <div class="card">
+        <p style="margin-top:0;">
+          在 <strong>Atlas A5 (Ascend 950DT) 8 卡</strong>（<code>1P</code> 纯 Prefill，<code>DP8/TP1/EP8/PCP1</code>，纯 Eager 模式 <code>--enforce-eager</code>，开启 <code>--swa-bounded-replay</code> 与 <code>multistream_engram_overlap=true</code>，<code>enable_fused_mc2=0</code>）运行 <strong>DeepSeek-V4.1 (<code>W4A8MXFP</code> + DSpark 5-token)</strong>，负载为单前缀 <code>128K</code> 输入 / <code>1K</code> 输出、实测 <code>89.921%</code> Prefix Cache 命中（约 <code>13.2K</code> 未命中 tokens/req）、并发 <code>C=32</code>，基线 <code>vllm-ascend@a3020ab61</code>（<code>CANN 9.3.0</code>）。
+        </p>
+
+        <!-- DIAGRAM 4: PERFORMANCE & BUBBLE REDUCTION CHART -->
+        <div class="diagram-frame">
+          <svg viewBox="0 0 960 326" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="图 4：Atlas A5 8 卡端到端 QPS/TTFT 与 Replay 尾段 L20-L39 气泡压缩对比图">
+            <!-- Row 1: Title -->
+            <text x="16" y="24" font-size="14" font-weight="700" fill="#0f172a">图 4 · Atlas A5 (8×950DT) DeepSeek-V4.1 纯 Eager 实测收益与尾段气泡拆解</text>
+            <!-- Row 2: Dedicated Legend -->
+            <g font-size="11.5" font-weight="600" fill="#334155">
+              <rect x="16" y="36" width="12" height="12" rx="3" fill="#94a3b8" />
+              <text x="34" y="46">Baseline (a3020ab61)</text>
+              <rect x="186" y="36" width="12" height="12" rx="3" fill="#10b981" />
+              <text x="204" y="46">PR #23346 (小 batch Eager 关多流)</text>
+              <rect x="434" y="36" width="12" height="12" rx="3" fill="#f43f5e" />
+              <text x="452" y="46">Device Idle 气泡 (L20–L39)</text>
+              <rect x="644" y="36" width="12" height="12" rx="3" fill="#38bdf8" />
+              <text x="662" y="46">有效计算耗时 (L20–L39)</text>
+            </g>
+
+            <!-- LEFT PANEL: E2E QPS & TTFT -->
+            <rect x="14" y="60" width="456" height="252" rx="10" fill="#f8fafc" stroke="#e2e8f0" />
+            <text x="30" y="84" font-size="13" font-weight="800" fill="#0f172a">端到端服务指标 (128K/1K · 89.9% Hit · C=32)</text>
+
+            <!-- Metric 1: Steady QPS -->
+            <text x="30" y="114" font-size="11.5" font-weight="700" fill="#334155">Steady-State QPS (req/s，越高越好)</text>
+            <rect x="30" y="122" width="248" height="20" rx="4" fill="#94a3b8" />
+            <text x="286" y="136" font-size="11" font-family="monospace" fill="#475569">6.2481 req/s</text>
+            <rect x="30" y="146" width="260" height="20" rx="4" fill="#10b981" />
+            <text x="298" y="160" font-size="11" font-family="monospace" font-weight="800" fill="#065f46">6.5276 req/s (+4.47%)</text>
+
+            <!-- Metric 2: Overall QPS -->
+            <text x="30" y="190" font-size="11.5" font-weight="700" fill="#334155">Overall QPS (req/s，越高越好)</text>
+            <rect x="30" y="198" width="214" height="20" rx="4" fill="#94a3b8" />
+            <text x="252" y="212" font-size="11" font-family="monospace" fill="#475569">5.3814 req/s</text>
+            <rect x="30" y="222" width="225" height="20" rx="4" fill="#10b981" />
+            <text x="263" y="236" font-size="11" font-family="monospace" font-weight="800" fill="#065f46">5.6559 req/s (+5.10%)</text>
+
+            <!-- Metric 3: TTFT Mean -->
+            <text x="30" y="264" font-size="11.5" font-weight="700" fill="#334155">Steady-State TTFT Mean (s，越低越好)</text>
+            <rect x="30" y="272" width="244" height="14" rx="3" fill="#94a3b8" />
+            <text x="282" y="283" font-size="10.5" font-family="monospace" fill="#475569">5.1344 s</text>
+            <rect x="30" y="290" width="236" height="14" rx="3" fill="#059669" />
+            <text x="274" y="301" font-size="10.5" font-family="monospace" font-weight="800" fill="#065f46">4.9643 s (-3.3%)</text>
+
+            <!-- RIGHT PANEL: Replay Tail L20-L39 Stacked Breakdown -->
+            <rect x="488" y="60" width="458" height="252" rx="10" fill="#f8fafc" stroke="#e2e8f0" />
+            <text x="504" y="84" font-size="13" font-weight="800" fill="#0f172a">Replay 尾段 L20–L39 时延与空闲气泡拆解 (ms)</text>
+
+            <!-- Baseline Stacked Bar: 181.7 ms total (Compute 71.6 ms + Idle 110.1 ms), scale 1.78 px/ms -->
+            <text x="504" y="118" font-size="12" font-weight="700" fill="#334155">Baseline · 总计 181.7 ms（空闲气泡占比 60.6%）</text>
+            <rect x="504" y="128" width="127" height="36" rx="5" fill="#38bdf8" />
+            <text x="567" y="150" text-anchor="middle" font-size="11" font-weight="700" fill="#0c4a6e">计算 71.6 ms</text>
+            <rect x="633" y="128" width="196" height="36" rx="5" fill="#f43f5e" />
+            <text x="731" y="150" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">Idle 气泡 110.1 ms</text>
+            <text x="838" y="150" font-size="11.5" font-family="monospace" font-weight="700" fill="#475569">181.7 ms</text>
+
+            <!-- PR #23346 Stacked Bar: 148.8 ms total (Compute 69.7 ms + Idle 79.1 ms) -->
+            <text x="504" y="196" font-size="12" font-weight="800" fill="#065f46">PR #23346 · 总计 148.8 ms（总时延 -18.1%，气泡 -28.2%）</text>
+            <rect x="504" y="206" width="124" height="36" rx="5" fill="#38bdf8" />
+            <text x="566" y="228" text-anchor="middle" font-size="11" font-weight="700" fill="#0c4a6e">计算 69.7 ms</text>
+            <rect x="630" y="206" width="141" height="36" rx="5" fill="#10b981" />
+            <text x="700" y="228" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">Idle 79.1 ms</text>
+            <rect x="774" y="206" width="55" height="36" rx="5" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" stroke-dasharray="4,2" />
+            <text x="801" y="228" text-anchor="middle" font-size="10.5" font-weight="800" fill="#047857">-32.9</text>
+            <text x="838" y="228" font-size="11.5" font-family="monospace" font-weight="800" fill="#047857">148.8 ms</text>
+
+            <!-- Callout Box inside Right Panel -->
+            <rect x="504" y="258" width="426" height="42" rx="8" fill="#ecfdf5" stroke="#a7f3d0" />
+            <text x="717" y="276" text-anchor="middle" font-size="11.5" font-weight="800" fill="#065f46">
+              32.9 ms 净收益中 31.0 ms (94.2%) 直接来自消除多流同步气泡
+            </text>
+            <text x="717" y="292" text-anchor="middle" font-size="10.8" fill="#047857">
+              精度验证：6/6 Greedy Bit-Exact · 额外显存占用：0 GiB
+            </text>
+          </svg>
+          <div class="diagram-caption">
+            尾段有效计算耗时几乎不变（<code>71.6 → 69.7 ms</code>），净省的 <code>32.9 ms</code> 中 <code>31.0 ms</code> 直接来自压缩跨流同步造成的 Device Idle 气泡（<code>110.1 → 79.1 ms</code>）。
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>评估维度</th>
+                <th>Baseline (<code>a3020ab61</code>)</th>
+                <th>PR #23346 (小 batch Eager 关多流)</th>
+                <th>变化幅度</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-win">
+                <td><strong>Steady-State QPS</strong></td>
+                <td class="num">6.2481 req/s</td>
+                <td class="num"><strong>6.5276 req/s</strong></td>
+                <td class="num"><strong>+4.47%</strong></td>
+              </tr>
+              <tr class="row-win">
+                <td><strong>Overall QPS</strong></td>
+                <td class="num">5.3814 req/s</td>
+                <td class="num"><strong>5.6559 req/s</strong></td>
+                <td class="num"><strong>+5.10%</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Steady-State TTFT Mean</strong></td>
+                <td class="num">5.1344 s</td>
+                <td class="num"><strong>4.9643 s</strong></td>
+                <td class="num"><strong>-3.3%</strong></td>
+              </tr>
+              <tr class="row-win">
+                <td><strong>Replay Tail <code>L20–L39</code> 时延</strong></td>
+                <td class="num">181.7 ms</td>
+                <td class="num"><strong>148.8 ms</strong></td>
+                <td class="num"><strong>-18.1% (-32.9 ms)</strong></td>
+              </tr>
+              <tr class="row-win">
+                <td><strong>Device Idle 气泡 (<code>L20–L39</code>)</strong></td>
+                <td class="num">110.1 ms</td>
+                <td class="num"><strong>79.1 ms</strong></td>
+                <td class="num"><strong>-28.2% (-31.0 ms)</strong></td>
+              </tr>
+              <tr>
+                <td><strong>精度与显存代价</strong></td>
+                <td>Baseline 同权重对照</td>
+                <td><strong>6/6 Greedy Bit-Exact</strong> · <code>+0 GiB HBM</code></td>
+                <td><span class="badge-ok">零偏差 / 零显存开销</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="explain-grid two-col" style="margin-top:16px;">
+          <div class="explain-box amber">
+            <h4>客观边界说明：<code>enable_fused_mc2=3</code> 场景</h4>
+            <p>当开启 <code>enable_fused_mc2=3</code> 时，共享专家已被融合进 MegaMoE 内部执行，因此共享专家侧的多流门控在该模式下不会带来额外加速；不过 DeepSeek-V4.1 DSA 路径与非融合 MoE 路径仍会正常遵循本门控逻辑。</p>
+          </div>
+          <div class="explain-box sky">
+            <h4>适用范围与未在线压测配置说明</h4>
+            <p>阈值 <code>512</code> 仅在 <strong>Ascend A5 纯 Eager（<code>CUDAGraphMode.NONE</code>）</strong> 下生效；A2/A3/310P（阈值为 <code>0</code>）、ACLGraph Warmup/Capture/Replay 与 Profile Run 均完全不受影响。在线压测覆盖 Atlas A5 8 卡 1P Eager（<code>enable_fused_mc2=0</code>），其余硬件/模式与边界条件由 <code>cpu-ut</code> 单元测试与 CI 门禁覆盖。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: INTERACTIVE TABBED DIFF WALKTHROUGH -->
+    <section id="code-diff" class="section">
+      <div class="section-header">
+        <div class="section-title-group">
+          <span class="step-badge">第五部分 · 代码介绍</span>
+          <h2>逐文件代码介绍与中文逐块 Diff 精读</h2>
+        </div>
+        <span class="section-meta">7 生产源码 (+102/-27) · 4 单测 (+390) · 1 Release Note (+17)</span>
+      </div>
+
+      <div id="diffContainer" class="diff-container">
+        <div class="diff-toolbar">
+          <div class="tab-bar" role="tablist" aria-label="代码文件标签页">
+            <button class="tab-btn active" role="tab" aria-selected="true" data-tab="tab-hw">1. hardware_profile.py (+5/-0)</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-afc">2. ascend_forward_context.py (+44/-1)</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-cg">3. aclgraph_utils.py (+8/-6)</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-shared">4. shared_experts.py (+17/-12)</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-moe">5. fused_moe.py (+9/-2)</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-mlp">6. moe_mlp.py (+6/-5)</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-dsa">7. dsa_v41.py (+13/-1)</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-ut">8. 单元测试 (4 文件 +390 · 73/73)</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="tab-rn">9. Release Note (+17)</button>
+          </div>
+          <button id="expandAllBtn" class="expand-btn" type="button">展开全部文件</button>
+        </div>
+
+        <!-- TAB 1: hardware_profile.py -->
+        <div id="tab-hw" class="tab-panel active">
+          <div class="file-card">
+            <div class="file-head">
+              <span class="file-path">vllm_ascend/device/hardware_profile.py</span>
+              <span class="file-stats"><span class="stat-add">+5</span> <span class="stat-del">-0</span> · L1 硬件画像 · Commit <code>e7a8c8fcd</code></span>
+            </div>
+            <div class="file-note">
+              <strong>代码介绍：</strong>定义具名常量 <code>A5_EAGER_MULTISTREAM_OVERLAP_MAX_DISABLED_TOKENS = 512</code>，在 <code>HardwareProfile</code> 数据类新增默认值为 <code>0</code> 的字段 <code>eager_multistream_overlap_max_disabled_tokens</code>，并仅在 Ascend A5 Profile 实例化处赋值为 <code>512</code>。这种硬件画像驱动的设计把平台差异收口在一处，保证 A2/A3/310P（特别是 310P 在 <code>#20239</code> 获益的小 batch 多流路径）行为 100% 不变。
+            </div>
+            <pre class="diff-code"><span class="diff-line hunk">@@ -38,6 +38,7 @@</span><span class="diff-line ctx"> DCP_HEAD_SCATTER_SINGLE_ROW = 0</span><span class="diff-line ctx"> DCP_HEAD_SCATTER_MULTI_ROW = 1</span><span class="diff-line cmt">💡 中文注释：具名常量收口 A5 小批量 Eager 多流关闭上限（512 tokens across DP），避免魔法数字散落各处</span><span class="diff-line add">+A5_EAGER_MULTISTREAM_OVERLAP_MAX_DISABLED_TOKENS = 512</span><span class="diff-line hunk">@@ -347,6 +348,9 @@ class HardwareProfile:</span><span class="diff-line ctx">     # First row count where the integrated Qwen4Exp HC gate-mix wrapper is</span><span class="diff-line ctx">     # faster than the one-row kernel on this hardware family.</span><span class="diff-line ctx">     qwen4exp_hc_gate_mix_row_block_min_rows: int = 2048</span><span class="diff-line cmt">💡 中文注释：默认 0 表示该硬件平台禁用此小批量关闭策略（A2 / A3 / 310P 全部保持原有行为）</span><span class="diff-line add">+    # Maximum eager token count at or below which multistream overlap is skipped</span><span class="diff-line add">+    # because host-side stream/event overhead outweighs compute overlap.</span><span class="diff-line add">+    eager_multistream_overlap_max_disabled_tokens: int = 0</span><span class="diff-line hunk">@@ -506,6 +510,7 @@ def supports_weight_format(self, weight_format: WeightFormat) -&gt; bool:</span><span class="diff-line ctx">             # once CANN supports Step5 and the integration is validated.</span><span class="diff-line ctx">             flash_attn_npu_3_models=frozenset({FlashAttentionNpu3Model.STEP5}),</span><span class="diff-line ctx">             qwen4exp_hc_gate_mix_row_block_min_rows=1024,</span><span class="diff-line cmt">💡 中文注释：仅在 Ascend A5 HardwareProfile 中启用 512 阈值</span><span class="diff-line add">+            eager_multistream_overlap_max_disabled_tokens=A5_EAGER_MULTISTREAM_OVERLAP_MAX_DISABLED_TOKENS,</span><span class="diff-line ctx">             dcp_head_scatter_mode=DCP_HEAD_SCATTER_MULTI_ROW,</span></pre>
+          </div>
+        </div>
+
+        <!-- TAB 2: ascend_forward_context.py -->
+        <div id="tab-afc" class="tab-panel">
+          <div class="file-card">
+            <div class="file-head">
+              <span class="file-path">vllm_ascend/ascend_forward_context.py</span>
+              <span class="file-stats"><span class="stat-add">+44</span> <span class="stat-del">-1</span> · L2 核心门控中枢 · Commit <code>e7a8c8fcd</code></span>
+            </div>
+            <div class="file-note">
+              <strong>代码介绍：</strong>全 PR 的核心控制中枢。仿照既有 <code>_MRV2_IN_PROFILE_RUN</code> 模式引入 <code>_IN_ACLGRAPH_CAPTURE: ContextVar[bool]</code> 与支持嵌套异常安全复位的 <code>aclgraph_capture_scope()</code>；实现纯查询门控 <code>should_use_multistream_overlap()</code>，依次短路非 A5、图捕获作用域、缺失上下文、非 <code>NONE</code> 图模式、非字典 <code>additional_kwargs</code>、<code>in_profile_run</code> / <code>extra["capturing"]</code>，最后<strong>优先读取 <code>max_tokens_across_dp</code></strong>（回退 <code>num_tokens</code>）与硬件阈值比较。
+            </div>
+            <pre class="diff-code"><span class="diff-line hunk">@@ -7,7 +7,12 @@</span><span class="diff-line ctx"> from vllm.distributed import get_dp_group, get_ep_group, get_tensor_model_parallel_world_size</span><span class="diff-line del">-from vllm.forward_context import BatchDescriptor, get_forward_context, set_forward_context</span><span class="diff-line add">+from vllm.forward_context import (</span><span class="diff-line add">+    BatchDescriptor,</span><span class="diff-line add">+    get_forward_context,</span><span class="diff-line add">+    is_forward_context_available,</span><span class="diff-line add">+    set_forward_context,</span><span class="diff-line add">+)</span><span class="diff-line hunk">@@ -32,6 +37,7 @@ class MoECommType(Enum):</span><span class="diff-line ctx"> _MRV2_IN_PROFILE_RUN: ContextVar[bool] = ContextVar("_MRV2_IN_PROFILE_RUN", default=False)</span><span class="diff-line cmt">💡 中文注释：与 _MRV2_IN_PROFILE_RUN 同范式的线程/协程隔离 ContextVar，标记当前处于 ACLGraph Warmup 或 Capture 作用域</span><span class="diff-line add">+_IN_ACLGRAPH_CAPTURE: ContextVar[bool] = ContextVar("_IN_ACLGRAPH_CAPTURE", default=False)</span><span class="diff-line hunk">@@ -84,6 +90,43 @@ def get_mrv2_in_profile_run() -&gt; bool:</span><span class="diff-line ctx">     return _MRV2_IN_PROFILE_RUN.get()</span><span class="diff-line ctx"> </span><span class="diff-line cmt">💡 中文注释：使用 ContextVar token reset，支持三处入口任意嵌套以及异常退出时精确恢复外层状态</span><span class="diff-line add">+@contextmanager</span><span class="diff-line add">+def aclgraph_capture_scope():</span><span class="diff-line add">+    """Mark the active execution context as ACLGraph warmup or capture."""</span><span class="diff-line add">+    token = _IN_ACLGRAPH_CAPTURE.set(True)</span><span class="diff-line add">+    try:</span><span class="diff-line add">+        yield</span><span class="diff-line add">+    finally:</span><span class="diff-line add">+        _IN_ACLGRAPH_CAPTURE.reset(token)</span><span class="diff-line add">+</span><span class="diff-line add">+</span><span class="diff-line cmt">💡 中文注释：8 级安全短路门控——零 NPU Runtime 调用、不误读 GPU ctx.capturing、优先 max_tokens_across_dp 保证 DP 集体通信一致</span><span class="diff-line add">+def should_use_multistream_overlap() -&gt; bool:</span><span class="diff-line add">+    """Return whether multistream overlap should be used for the active forward.</span><span class="diff-line add">+</span><span class="diff-line add">+    On A5, small eager batches incur more host-side event/stream-switch overhead</span><span class="diff-line add">+    than compute overlap can hide. Keep multistream enabled for non-A5 devices,</span><span class="diff-line add">+    profile runs, ACLGraph warmup/capture/replay, missing forward contexts, and</span><span class="diff-line add">+    eager batches above the hardware threshold.</span><span class="diff-line add">+    """</span><span class="diff-line add">+    max_disabled_tokens = get_current_hardware_profile().eager_multistream_overlap_max_disabled_tokens</span><span class="diff-line add">+    if max_disabled_tokens &lt;= 0 or _IN_ACLGRAPH_CAPTURE.get() or not is_forward_context_available():</span><span class="diff-line add">+        return True</span><span class="diff-line add">+    ctx = get_forward_context()</span><span class="diff-line add">+    if ctx.cudagraph_runtime_mode != CUDAGraphMode.NONE:</span><span class="diff-line add">+        return True</span><span class="diff-line add">+    extra = getattr(ctx, "additional_kwargs", None)</span><span class="diff-line add">+    if not isinstance(extra, dict):</span><span class="diff-line add">+        return True</span><span class="diff-line add">+    if extra.get("in_profile_run") or extra.get("capturing"):</span><span class="diff-line add">+        return True</span><span class="diff-line add">+    num_tokens = extra.get("max_tokens_across_dp")</span><span class="diff-line add">+    if num_tokens is None:</span><span class="diff-line add">+        num_tokens = extra.get("num_tokens")</span><span class="diff-line add">+    if num_tokens is None:</span><span class="diff-line add">+        return True</span><span class="diff-line add">+    return num_tokens &gt; max_disabled_tokens</span></pre>
+          </div>
+        </div>
+
+        <!-- TAB 3: aclgraph_utils.py -->
+        <div id="tab-cg" class="tab-panel">
+          <div class="file-card">
+            <div class="file-head">
+              <span class="file-path">vllm_ascend/worker/v2/aclgraph_utils.py</span>
+              <span class="file-stats"><span class="stat-add">+8</span> <span class="stat-del">-6</span> · L2 图捕获作用域保护 · Commit <code>e7a8c8fcd</code></span>
+            </div>
+            <div class="file-note">
+              <strong>代码介绍：</strong>在 MRv2 ACLGraph 的全部 3 处捕获入口嵌套 <code>aclgraph_capture_scope()</code>：① <code>ModelAclGraphManager.capture()</code> 覆盖主模型 warmup 与 capture（包括绕过 <code>ModelWithContext</code> 的 <code>init_breakable_cg_runner</code> 路径）；② <code>ModelWithContext.forward()</code> 覆盖经包装模型的每次前向构图；③ <code>model_capture_wrapper()</code> 覆盖投机解码草稿模型（Speculator）构图。全程 <strong>0 改动 <code>model_runner.py</code></strong>。
+            </div>
+            <pre class="diff-code"><span class="diff-line hunk">@@ -36,7 +36,7 @@</span><span class="diff-line del">-from vllm_ascend.ascend_forward_context import _EXTRA_CTX</span><span class="diff-line add">+from vllm_ascend.ascend_forward_context import _EXTRA_CTX, aclgraph_capture_scope</span><span class="diff-line hunk">@@ -222,7 +222,7 @@ def capture(</span><span class="diff-line ctx">         metadata = getattr(model_state, "device_metadata", None)</span><span class="diff-line ctx">         model = ModelWithContext(model, device_metadata=metadata)</span><span class="diff-line ctx">         try:</span><span class="diff-line cmt">💡 中文注释：入口 1 — 覆盖完整 capture 生命周期（含 warmup 与绕过 ModelWithContext 的可分段图构图路径）</span><span class="diff-line del">-            with communicator_switch():</span><span class="diff-line add">+            with communicator_switch(), aclgraph_capture_scope():</span><span class="diff-line ctx">                 return super().capture(</span><span class="diff-line hunk">@@ -268,9 +268,10 @@ def forward(self, *args, **kwargs):</span><span class="diff-line ctx">             _EXTRA_CTX.is_draft_model_prefill = True</span><span class="diff-line ctx"> </span><span class="diff-line ctx">         try:</span><span class="diff-line cmt">💡 中文注释：入口 2 — 保护 ModelWithContext 包装的每次前向（begin_forward + original_model），即便单独调用也不误关多流</span><span class="diff-line del">-            if self.device_metadata is not None:</span><span class="diff-line del">-                self.device_metadata.begin_forward()</span><span class="diff-line del">-            return self.original_model(*args, **kwargs)</span><span class="diff-line add">+            with aclgraph_capture_scope():</span><span class="diff-line add">+                if self.device_metadata is not None:</span><span class="diff-line add">+                    self.device_metadata.begin_forward()</span><span class="diff-line add">+                return self.original_model(*args, **kwargs)</span><span class="diff-line ctx">         finally:</span><span class="diff-line hunk">@@ -298,6 +299,7 @@ def model_capture_wrapper(speculator, is_draft_model_prefill):</span><span class="diff-line ctx">     """Context manager to override speculator's model for speculator capturing."""</span><span class="diff-line ctx">     try:</span><span class="diff-line ctx">         speculator.model = ModelWithContext(speculator.model, True, is_draft_model_prefill)</span><span class="diff-line cmt">💡 中文注释：入口 3 — 覆盖 Speculator / MTP 草稿模型构图作用域</span><span class="diff-line del">-        yield</span><span class="diff-line add">+        with aclgraph_capture_scope():</span><span class="diff-line add">+            yield</span><span class="diff-line ctx">     finally:</span><span class="diff-line ctx">         speculator.model = speculator.model.get_original_model()</span></pre>
+          </div>
+        </div>
+
+        <!-- TAB 4: shared_experts.py -->
+        <div id="tab-shared" class="tab-panel">
+          <div class="file-card">
+            <div class="file-head">
+              <span class="file-path">vllm_ascend/ops/fused_moe/shared_experts.py</span>
+              <span class="file-stats"><span class="stat-add">+17</span> <span class="stat-del">-12</span> · L3 共享专家动态门控 · Commit <code>e7a8c8fcd</code></span>
+            </div>
+            <div class="file-note">
+              <strong>代码介绍：</strong>严格保留 <code>self.multistream_overlap</code> 作为纯静态布尔配置（维护 <code>__init__</code> 权重校验钩子与既有契约），新增显式运行时查询方法 <code>use_multistream_overlap()</code>，并将其接入 6 处前置/流切换辅助方法以及 <code>forward()</code>。关键工程细节：<code>forward()</code> 入口单次缓存 <code>use_overlap = self.use_multistream_overlap()</code>，保证同一次前向内 <code>npu_stream_switch</code>、<code>wait_for_output</code> 与 <code>_pad_and_reduce_scatter</code> 的判定完全原子一致。
+            </div>
+            <pre class="diff-code"><span class="diff-line hunk">@@ -34,7 +34,7 @@</span><span class="diff-line del">-from vllm_ascend.ascend_forward_context import _EXTRA_CTX, use_cann_megamoe</span><span class="diff-line add">+from vllm_ascend.ascend_forward_context import _EXTRA_CTX, should_use_multistream_overlap, use_cann_megamoe</span><span class="diff-line hunk">@@ -847,6 +847,10 @@ def _pad_and_reduce_scatter(self, shared_out: torch.Tensor) -&gt; torch.Tensor:</span><span class="diff-line ctx">             shared_out = F.pad(shared_out, (0, 0, 0, pad_size))</span><span class="diff-line ctx">         return tensor_model_parallel_reduce_scatter(shared_out, dim=0)</span><span class="diff-line ctx"> </span><span class="diff-line cmt">💡 中文注释：显式动态查询接口，与静态属性 self.multistream_overlap 解耦，零破坏 __init__ 契约与 _310p</span><span class="diff-line add">+    def use_multistream_overlap(self) -&gt; bool:</span><span class="diff-line add">+        """Return whether multistream overlap is active for the current forward."""</span><span class="diff-line add">+        return self.multistream_overlap and should_use_multistream_overlap()</span><span class="diff-line hunk">@@ -858,7 +862,7 @@ def prepare_input_async(...):</span><span class="diff-line del">-            self.multistream_overlap</span><span class="diff-line add">+            self.use_multistream_overlap()</span><span class="diff-line hunk">@@ -892,7 +896,7 @@ def prepare_input_before_routed(...):</span><span class="diff-line del">-            self.multistream_overlap</span><span class="diff-line add">+            self.use_multistream_overlap()</span><span class="diff-line hunk">@@ -917,7 +921,7 @@ def _wait_for_milestone(...):</span><span class="diff-line del">-        if not self.multistream_overlap:</span><span class="diff-line add">+        if not self.use_multistream_overlap():</span><span class="diff-line hunk">@@ -987,7 +991,7 @@ def prepare_for_router_overlap(...):</span><span class="diff-line del">-        if not self.multistream_overlap:</span><span class="diff-line add">+        if not self.use_multistream_overlap():</span><span class="diff-line hunk">@@ -1023,7 +1027,7 @@ def _prepare_linear_input_for_overlap(...):</span><span class="diff-line del">-        if not self.multistream_overlap or has_lora(self.lora_context):</span><span class="diff-line add">+        if not self.use_multistream_overlap() or has_lora(self.lora_context):</span><span class="diff-line hunk">@@ -1052,7 +1056,7 @@ def enqueue_gate_up_after_router(...):</span><span class="diff-line del">-        with npu_stream_switch(shared_experts_calculation_stream(), enabled=self.multistream_overlap):</span><span class="diff-line add">+        with npu_stream_switch(shared_experts_calculation_stream(), enabled=self.use_multistream_overlap()):</span><span class="diff-line hunk">@@ -1311,8 +1315,9 @@ def forward(...):</span><span class="diff-line ctx">         mode = self.parallel_mode()</span><span class="diff-line cmt">💡 中文注释：forward 入口单次快照 use_overlap，确保整次共享专家前向的切流、同步与 ReduceScatter 分支严格一致</span><span class="diff-line add">+        use_overlap = self.use_multistream_overlap()</span><span class="diff-line ctx">         if submitted_gate_up is None:</span><span class="diff-line del">-            with npu_stream_switch(shared_experts_calculation_stream(), enabled=self.multistream_overlap):</span><span class="diff-line add">+            with npu_stream_switch(shared_experts_calculation_stream(), enabled=use_overlap):</span><span class="diff-line hunk">@@ -1330,9 +1335,9 @@ def forward(...):</span><span class="diff-line ctx">         local_dp_metadata = submitted_gate_up.local_dp_metadata</span><span class="diff-line del">-        with npu_stream_switch(shared_experts_calculation_stream(), enabled=self.multistream_overlap):</span><span class="diff-line add">+        with npu_stream_switch(shared_experts_calculation_stream(), enabled=use_overlap):</span><span class="diff-line ctx">             shared_out = self._finish_shared_mlp(submitted_gate_up, milestones)</span><span class="diff-line del">-            if self.multistream_overlap and mode in (</span><span class="diff-line add">+            if use_overlap and mode in (</span><span class="diff-line hunk">@@ -1342,7 +1347,7 @@ def forward(...):</span><span class="diff-line ctx">                 shared_out = self._pad_and_reduce_scatter(shared_out)</span><span class="diff-line ctx"> </span><span class="diff-line del">-        if self.multistream_overlap and (</span><span class="diff-line add">+        if use_overlap and (</span><span class="diff-line hunk">@@ -1358,7 +1363,7 @@ def forward(...):</span><span class="diff-line ctx">             mode</span><span class="diff-line ctx">             in (SharedExpertParallelMode.SEQUENCE_PARALLEL_ONLY, SharedExpertParallelMode.FINE_GRAINED_TENSOR_PARALLEL)</span><span class="diff-line del">-            and not self.multistream_overlap</span><span class="diff-line add">+            and not use_overlap</span><span class="diff-line ctx">         ):</span><span class="diff-line ctx">             shared_out = self._pad_and_reduce_scatter(shared_out)</span></pre>
+          </div>
+        </div>
+
+        <!-- TAB 5: fused_moe.py -->
+        <div id="tab-moe" class="tab-panel">
+          <div class="file-card">
+            <div class="file-head">
+              <span class="file-path">vllm_ascend/ops/fused_moe/fused_moe.py</span>
+              <span class="file-stats"><span class="stat-add">+9</span> <span class="stat-del">-2</span> · L3 MoERunner 调度门控 · Commit <code>e7a8c8fcd</code></span>
+            </div>
+            <div class="file-note">
+              <strong>代码介绍：</strong>新增 <code>_shared_multistream_enabled(shared_experts)</code> 兼容适配器：优先调用 <code>shared_experts.use_multistream_overlap()</code>，若对象为旧实现或单测 Stub 则回退读取 <code>getattr(shared_experts, "multistream_overlap", False)</code>。接线至 <code>AscendMoERunner._can_overlap_sp_shared_with()</code> 与 <code>_prepare_shared_for_router_overlap()</code>，在关闭多流时避免提前触发跨流 Router 重叠准备。
+            </div>
+            <pre class="diff-code"><span class="diff-line hunk">@@ -108,6 +108,13 @@ def _plain_tail_add_enabled() -&gt; bool:</span><span class="diff-line ctx">     return not compilation_config.enable_super_kernel</span><span class="diff-line ctx"> </span><span class="diff-line cmt">💡 中文注释：优先走动态门控 use_multistream_overlap()，同时平滑回退静态 multistream_overlap 兼容所有 Stub/旧对象</span><span class="diff-line add">+def _shared_multistream_enabled(shared_experts: object | None) -&gt; bool:</span><span class="diff-line add">+    use_overlap = getattr(shared_experts, "use_multistream_overlap", None)</span><span class="diff-line add">+    if callable(use_overlap):</span><span class="diff-line add">+        return bool(use_overlap())</span><span class="diff-line add">+    return bool(getattr(shared_experts, "multistream_overlap", False))</span><span class="diff-line hunk">@@ -363,7 +370,7 @@ def _can_overlap_sp_shared_with(self, routed_transform: object | None) -&gt; bool:</span><span class="diff-line ctx">         return (</span><span class="diff-line ctx">             routed_transform is not None</span><span class="diff-line ctx">             and shared_experts is not None</span><span class="diff-line del">-            and shared_experts.multistream_overlap</span><span class="diff-line add">+            and _shared_multistream_enabled(shared_experts)</span><span class="diff-line ctx">             and shared_experts.parallel_mode()</span><span class="diff-line hunk">@@ -549,7 +556,7 @@ def _prepare_shared_for_router_overlap(</span><span class="diff-line ctx">         shared_experts = self.ascend_shared_experts</span><span class="diff-line ctx">         assert shared_experts is not None</span><span class="diff-line del">-        if not getattr(shared_experts, "multistream_overlap", False):</span><span class="diff-line add">+        if not _shared_multistream_enabled(shared_experts):</span><span class="diff-line ctx">             return None</span></pre>
+          </div>
+        </div>
+
+        <!-- TAB 6: moe_mlp.py -->
+        <div id="tab-mlp" class="tab-panel">
+          <div class="file-card">
+            <div class="file-head">
+              <span class="file-path">vllm_ascend/ops/fused_moe/moe_mlp.py</span>
+              <span class="file-stats"><span class="stat-add">+6</span> <span class="stat-del">-5</span> · L3 Host 事件录制门控 · Commit <code>e7a8c8fcd</code></span>
+            </div>
+            <div class="file-note">
+              <strong>代码介绍：</strong><code>maybe_record_event()</code> 负责在主流为共享专家侧流录制里程碑事件（<code>router_output_ready</code> / <code>routed_finalize_done</code> 等）。本改动在静态配置 <code>overlap</code> 之上叠加 <code>and should_use_multistream_overlap()</code>，使得小批量 Eager 下彻底跳过昂贵的 Host <code>record_event()</code>，同时保留 <code>get_ascend_config()</code> 未初始化抛出 <code>RuntimeError</code> 时的传统回退逻辑。
+            </div>
+            <pre class="diff-code"><span class="diff-line hunk">@@ -20,6 +20,7 @@</span><span class="diff-line ctx"> from vllm_ascend.ascend_config import get_ascend_config</span><span class="diff-line add">+from vllm_ascend.ascend_forward_context import should_use_multistream_overlap</span><span class="diff-line hunk">@@ -29,10 +30,10 @@ def maybe_record_event() -&gt; torch.npu.Event | None:</span><span class="diff-line ctx">     Host-side record_event is expensive, and the events are consumed only by</span><span class="diff-line del">-    the shared-expert side stream, which exists solely when multistream overlap</span><span class="diff-line del">-    is enabled (the wait sites in shared_experts.py gate on the same flag);</span><span class="diff-line del">-    skip the record only when the initialized config proves the overlap is off.</span><span class="diff-line del">-    An uninitialized config cannot prove that, so it keeps the legacy</span><span class="diff-line add">+    the shared-expert side stream, which runs only when multistream overlap is</span><span class="diff-line add">+    enabled for the active forward (the wait sites in shared_experts.py gate on</span><span class="diff-line add">+    the same condition); skip the record when overlap is disabled. An</span><span class="diff-line add">+    uninitialized config cannot prove that, so it keeps the legacy</span><span class="diff-line ctx">     always-record behavior instead of changing what the caller sees.</span><span class="diff-line hunk">@@ -41,7 +42,7 @@ def maybe_record_event() -&gt; torch.npu.Event | None:</span><span class="diff-line ctx">         # Ascend config not initialized yet (e.g. unit-test or early-tracing</span><span class="diff-line ctx">         # contexts): fall back to the unconditional record.</span><span class="diff-line ctx">         return torch.npu.current_stream().record_event()</span><span class="diff-line cmt">💡 中文注释：与 shared_experts.py 的 wait 点使用完全一致的动态条件，小批量 Eager 直接返回 None 免除 Host 事件开销</span><span class="diff-line del">-    if overlap:</span><span class="diff-line add">+    if overlap and should_use_multistream_overlap():</span><span class="diff-line ctx">         return torch.npu.current_stream().record_event()</span><span class="diff-line ctx">     return None</span></pre>
+          </div>
+        </div>
+
+        <!-- TAB 7: dsa_v41.py -->
+        <div id="tab-dsa" class="tab-panel">
+          <div class="file-card">
+            <div class="file-head">
+              <span class="file-path">vllm_ascend/attention/dsa_v41.py</span>
+              <span class="file-stats"><span class="stat-add">+13</span> <span class="stat-del">-1</span> · L4 BugFix + 动态门控 · Commits <code>5c218fa9a</code> + <code>e7a8c8fcd</code></span>
+            </div>
+            <div class="file-note">
+              <strong>代码介绍：</strong>一举解决两件事：① <strong>BugFix（Commit 1）</strong>在 <code>_prepare_indexer_inputs()</code>（保留 <code>fused_prologue_qw</code> 融合快路径在先）与 <code>_quantize_indexer_query()</code> 中补齐单流分支，配置关闭时在当前主流完成投影、RoPE、权重投影与量化且保持 <code>prepared.quantize_done = None</code>；② <strong>Perf（Commit 2）</strong>通过 <code>_use_multistream_overlap()</code> 联合静态配置与 <code>should_use_multistream_overlap()</code>，统一门控 <code>_preprocess()</code> 及上述两处 Indexer 方法。
+            </div>
+            <pre class="diff-code"><span class="diff-line hunk">@@ -30,6 +30,7 @@</span><span class="diff-line ctx"> from vllm_ascend.ascend_config import get_ascend_config</span><span class="diff-line add">+from vllm_ascend.ascend_forward_context import should_use_multistream_overlap</span><span class="diff-line hunk">@@ -436,6 +437,9 @@ def _update_caches(self, attn, hidden_states, metadata):</span><span class="diff-line ctx">     def _prepare_inputs_and_caches(self, attn, hidden_states, metadata, metadata_by_prefix):</span><span class="diff-line ctx">         return self._preprocess(attn, hidden_states, metadata, metadata)</span><span class="diff-line ctx"> </span><span class="diff-line cmt">💡 中文注释：统一收口静态配置 multistream_dsv4_dsa_overlap 与运行时动态门控 should_use_multistream_overlap()</span><span class="diff-line add">+    def _use_multistream_overlap(self) -&gt; bool:</span><span class="diff-line add">+        return self.multistream_dsv4_dsa_overlap and should_use_multistream_overlap()</span><span class="diff-line hunk">@@ -448,7 +452,7 @@ def _preprocess(self, attn, hidden_states, local_metadata, global_metadata):</span><span class="diff-line cmt">💡 中文注释：位置 1 — 小批量 Eager 下跳过 _multistream_qkv()，直接在主流顺序执行 Q/KV 投影与 SWA Cache 写入</span><span class="diff-line del">-        if hidden_states.shape[0] and self.multistream_dsv4_dsa_overlap:</span><span class="diff-line add">+        if hidden_states.shape[0] and self._use_multistream_overlap():</span><span class="diff-line ctx">             q, qr = self._multistream_qkv(attn, hidden_states, cos, sin, local_metadata.swa)</span><span class="diff-line hunk">@@ -505,6 +509,11 @@ def _prepare_indexer_inputs(self, attn, hidden_states, qr, cos, sin):</span><span class="diff-line ctx">                 quantized_query=query,</span><span class="diff-line ctx">                 query_scale=query_scale,</span><span class="diff-line ctx">             )</span><span class="diff-line cmt">💡 中文注释：位置 2 — 紧跟 fused_prologue_qw 快路径之后，关闭多流时留在当前流完成 query/RoPE/weights，零切流零事件</span><span class="diff-line add">+        if not self._use_multistream_overlap():</span><span class="diff-line add">+            query = indexer.project_query(qr)</span><span class="diff-line add">+            indexer.apply_query_rope(query, cos, sin)</span><span class="diff-line add">+            weights = indexer.project_weights(hidden_states)</span><span class="diff-line add">+            return DeepseekV41PreparedIndexer(query=query, weights=weights)</span><span class="diff-line ctx">         main_stream = torch.npu.current_stream()</span><span class="diff-line ctx">         aux_stream = dsv4_dsa_overlap_stream()</span><span class="diff-line hunk">@@ -531,6 +540,9 @@ def _should_quantize_indexer(prepared, metadata):</span><span class="diff-line ctx">     def _quantize_indexer_query(self, attn, prepared, metadata):</span><span class="diff-line ctx">         if not self._should_quantize_indexer(prepared, metadata):</span><span class="diff-line ctx">             return</span><span class="diff-line cmt">💡 中文注释：位置 3 — 关闭多流时在当前流直接量化，prepared.quantize_done 保持 None，消除主/辅流双向同步</span><span class="diff-line add">+        if not self._use_multistream_overlap():</span><span class="diff-line add">+            prepared.quantized_query, prepared.query_scale = attn.indexer.quantize_query(prepared.query)</span><span class="diff-line add">+            return</span><span class="diff-line ctx">         main_stream = torch.npu.current_stream()</span><span class="diff-line ctx">         aux_stream = dsv4_dsa_overlap_stream()</span></pre>
+          </div>
+        </div>
+
+        <!-- TAB 8: Unit Tests -->
+        <div id="tab-ut" class="tab-panel">
+          <div class="file-card">
+            <div class="file-head">
+              <span class="file-path">tests/ut/* (4 个单元测试文件 · 100% Diff Coverage 73/73 · cpu-ut 双基线全通过)</span>
+              <span class="file-stats"><span class="stat-add">+390</span> <span class="stat-del">-0</span> · pre-commit / DCO / ruff / AST 门禁全绿</span>
+            </div>
+            <div class="file-note">
+              <strong>测试策略介绍：</strong>不靠堆砌重复单测凑覆盖率，而是用<strong>集中参数化真值表（18 组用例）+ 全路径消费端契约断言 + 回归测试 + AST 沙盒极简适配</strong>，在 GitHub CI（<code>vllm@main</code> 与 <code>vllm@v0.34.0</code> 双基线 <code>cpu-ut</code>）下一次性达成 <strong>73/73（100%）Diff Coverage（0 行遗漏）</strong>。
+            </div>
+            <div style="padding: 16px 18px;">
+              <div class="table-wrap" style="margin-top:0;">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>测试文件</th>
+                      <th>变更规模</th>
+                      <th>核心测试函数</th>
+                      <th>验证的架构与安全契约</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="row-win">
+                      <td><code>tests/ut/test_eager_multistream_overlap.py</code></td>
+                      <td class="num"><code>+314 / -0</code><br /><span class="badge-ok">新增核心套件</span></td>
+                      <td>
+                        <code>test_hardware_profile_eager_multistream_threshold</code><br />
+                        <code>test_should_use_multistream_overlap_matrix</code> (18 组)<br />
+                        <code>test_aclgraph_capture_scope_nesting_and_exception_recovery</code><br />
+                        <code>test_aclgraph_utils_capture_paths_enable_capture_scope</code><br />
+                        <code>test_shared_experts_dynamic_multistream_gating</code><br />
+                        <code>test_fused_moe_and_moe_mlp_respect_dynamic_multistream</code><br />
+                        <code>test_dsa_v41_preprocess_and_indexer_respect_dynamic_overlap</code>
+                      </td>
+                      <td>
+                        • 验证 A5=512，A2/A3/310P=0；<br />
+                        • 18 组参数化真值表覆盖所有 8 级守卫、<code>512/513</code> 精确边界、DP <code>max_tokens_across_dp</code> 优先级（<code>(513, 16) → True</code> 与 <code>(512, 1024) → False</code>）以及不误读 GPU <code>ctx.capturing</code>；<br />
+                        • 验证 <code>aclgraph_capture_scope()</code> 嵌套与异常恢复，以及 <code>aclgraph_utils.py</code> 全部 3 处捕获入口；<br />
+                        • 端到端断言 <code>AscendSharedExperts</code>、<code>AscendMoERunner</code>、<code>maybe_record_event()</code>（含 <code>RuntimeError</code> 兜底）与 <code>AscendDSAV41Impl</code> 的动态开/关切换行为。
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>tests/ut/models/test_deepseek_v41_preprocess.py</code></td>
+                      <td class="num"><code>+72 / -0</code><br /><span class="badge-ok">BugFix 回归</span></td>
+                      <td><code>test_indexer_prepare_and_quantize_respect_overlap</code> (参数化 <code>[False, True]</code>)</td>
+                      <td>
+                        • <code>overlap=False</code> 时断言 <code>events == []</code>（零切流、零事件录制）且 <code>prepared.quantize_done is None</code>；<br />
+                        • <code>overlap=True</code> 时断言正常走 <code>switch:aux:True</code> 与 <code>aux_event</code>；<br />
+                        • 额外断言 <code>fused_prologue_qw</code> 存在时优先走 <code>project_fused()</code> 且零切流事件。
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>tests/ut/ops/test_shared_activation_overlap.py</code></td>
+                      <td class="num"><code>+2 / -0</code><br /><span class="badge-ok">AST 沙盒适配</span></td>
+                      <td>沙盒全局表与 AST 提取集合补充</td>
+                      <td>仅 2 行适配：向独立 AST 沙盒注入 <code>should_use_multistream_overlap: lambda: True</code> 并加载 <code>use_multistream_overlap</code> 方法，保持原有共享专家激活重叠单测 100% 绿色通过。</td>
+                    </tr>
+                    <tr>
+                      <td><code>tests/ut/ops/test_shared_mxfp_activation.py</code></td>
+                      <td class="num"><code>+2 / -0</code><br /><span class="badge-ok">AST 沙盒适配</span></td>
+                      <td>沙盒全局表与 AST 提取集合补充</td>
+                      <td>仅 2 行适配：同上，向 MXFP 激活 AST 沙盒补充 <code>use_multistream_overlap</code> 与 <code>should_use_multistream_overlap</code>，保障静态提取测试零中断。</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 9: Release Note -->
+        <div id="tab-rn" class="tab-panel">
+          <div class="file-card">
+            <div class="file-head">
+              <span class="file-path">release_notes/fragments/23346.yaml</span>
+              <span class="file-stats"><span class="stat-add">+17</span> <span class="stat-del">-0</span> · 双条目发布说明 · Commit <code>0a0348f38</code></span>
+            </div>
+            <div class="file-note">
+              <strong>代码介绍：</strong>严格遵循 <code>vllm-ascend</code> Release Note 片段规范（通过 <code>yaml.safe_load</code> 与 <code>collect_release_notes.parse_fragment</code> 校验），分别记录 A5 性能优化与 DeepSeek-V4.1 BugFix 两条面向用户的发布条目。
+            </div>
+            <pre class="diff-code"><span class="diff-line hunk">@@ -0,0 +1,17 @@</span><span class="diff-line add">+pr: 23346</span><span class="diff-line add">+entries:</span><span class="diff-line add">+  - category: performance</span><span class="diff-line add">+    text: &gt;-</span><span class="diff-line add">+      Disabled shared-expert and DeepSeek V4.1 attention multistream overlap</span><span class="diff-line add">+      for small eager batches (up to 512 tokens across DP) on Ascend A5,</span><span class="diff-line add">+      eliminating per-step stream-switch and cross-stream event synchronization</span><span class="diff-line add">+      overhead when batches are too small for compute overlap to hide it while</span><span class="diff-line add">+      keeping multistream overlap enabled for larger eager batches and ACLGraph</span><span class="diff-line add">+      capture/replay.</span><span class="diff-line add">+    hardware: [A5]</span><span class="diff-line add">+  - category: bugfix</span><span class="diff-line add">+    text: &gt;-</span><span class="diff-line add">+      Fixed DeepSeek V4.1 sparse-attention indexer preparation and query</span><span class="diff-line add">+      quantization continuing to dispatch onto the auxiliary overlap stream</span><span class="diff-line add">+      even when `multistream_dsv4_dsa_overlap` is disabled.</span><span class="diff-line add">+    model: deepseek-v4.1</span></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div>
+        PR Walkthrough · <a href="https://github.com/vllm-project/vllm-ascend/pull/23346" target="_blank" rel="noopener">vllm-project/vllm-ascend#23346</a> · Commits <code>5c218fa9a</code> / <code>e7a8c8fcd</code> / <code>0a0348f38</code> · 7 prod +102/-27 · 4 UT +390 · 100% Diff Cov (73/73)
+      </div>
+      <div>
+        纯静态零外部 CDN 单页渲染 · <a href="../">返回 PR 索引页</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var tabBtns = document.querySelectorAll('.tab-btn');
+      var tabPanels = document.querySelectorAll('.tab-panel');
+      var diffContainer = document.getElementById('diffContainer');
+      var expandBtn = document.getElementById('expandAllBtn');
+      var expanded = false;
+
+      function activateTab(targetId) {
+        if (expanded) {
+          expanded = false;
+          diffContainer.classList.remove('expanded-all');
+          expandBtn.textContent = '展开全部文件';
+        }
+        tabBtns.forEach(function (btn) {
+          var isMatch = btn.getAttribute('data-tab') === targetId;
+          btn.classList.toggle('active', isMatch);
+          btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+        });
+        tabPanels.forEach(function (panel) {
+          panel.classList.toggle('active', panel.id === targetId);
+        });
+      }
+
+      tabBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activateTab(btn.getAttribute('data-tab'));
+        });
+      });
+
+      expandBtn.addEventListener('click', function () {
+        expanded = !expanded;
+        diffContainer.classList.toggle('expanded-all', expanded);
+        expandBtn.textContent = expanded ? '切换回标签页视图' : '展开全部文件';
+      });
+    })();
+  </script>
+</body>
+</html>

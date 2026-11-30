@@ -214,6 +214,10 @@
       transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
     }
 
+    .pr-card + .pr-card {
+      margin-top: 22px;
+    }
+
     .pr-card:hover {
       border-color: var(--indigo-border);
       box-shadow: var(--shadow-md);
@@ -492,8 +496,67 @@
 
     <div class="section-head">
       <h2>已发布 PR 拆解报告</h2>
-      <span class="section-count">1 report indexed</span>
+      <span class="section-count">2 reports indexed</span>
     </div>
+
+    <article class="pr-card">
+      <div class="card-top">
+        <div class="pill-row">
+          <span class="pill indigo mono">vllm-ascend #23346</span>
+          <span class="pill sky">Atlas A5 · Pure Eager ≤512 Tokens</span>
+          <span class="pill emerald">3 Commits · 7 源码 (+102/-27)</span>
+          <span class="pill amber">DeepSeek-V4.1 DSA BugFix</span>
+        </div>
+        <span class="pill mono" style="background:var(--surface-alt);color:var(--text-secondary);border-color:var(--border);">
+          commit 0a0348f38
+        </span>
+      </div>
+
+      <h3 class="pr-title">
+        <a href="./pr-23346/">PR #23346: Ascend A5 小批量 Eager 多流重叠动态门控与 DeepSeek-V4.1 Indexer 开关修复</a>
+      </h3>
+
+      <p class="pr-summary">
+        面向 Ascend A5 纯 Eager 模式下小批量前向（跨 DP <code>≤ 512</code> tokens，如 DeepSeek-V4.1 bounded replay 尾段 <code>L20–L39</code>）受 Host 切流与跨流事件同步反噬产生 Device Idle 气泡的问题，以及 <code>AscendDSAV41Impl</code> Indexer 忽略 <code>multistream_dsv4_dsa_overlap=False</code> 的配置 Bug，以极简通用方案 <strong>S1</strong> 仅改动 <strong>7 个生产文件 <code>+102 / -27</code></strong>（零侵入 <code>platform.py</code> / <code>_310p/</code> / <code>model_runner.py</code>）：通过 <code>HardwareProfile</code> 硬件隔离阈值、DP-safe 8 级短路门控 <code>should_use_multistream_overlap()</code> 与三处嵌套 <code>aclgraph_capture_scope()</code>，实现小批量纯 Eager 自动退回单流直通、ACLGraph 与非 A5 硬件零回归。Atlas A5 8 卡实测稳态 QPS <strong>+4.47%</strong>、尾段时延 <strong>-18.1%</strong>、气泡压缩 <strong>-28.2%</strong>，<code>6/6</code> Greedy Bit-Exact 且额外显存 <code>0 GiB</code>。
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-label">稳态 QPS (8×A5 950DT)</div>
+          <div class="kpi-value emerald">+4.47%</div>
+          <div class="kpi-sub">6.2481 → 6.5276 req/s (整体 +5.10%)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Replay 尾段 L20–L39</div>
+          <div class="kpi-value emerald">-18.1%</div>
+          <div class="kpi-sub">181.7 → 148.8 ms · TTFT -3.3%</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Device Idle 气泡压缩</div>
+          <div class="kpi-value sky">-28.2%</div>
+          <div class="kpi-sub">110.1 → 79.1 ms · 6/6 Bit-Exact</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Head Commit</div>
+          <div class="kpi-value indigo">0a0348f38</div>
+          <div class="kpi-sub">7 源码 (+102/-27) + 4 UT (+390/-0)</div>
+        </div>
+      </div>
+
+      <div class="opt-list">
+        <span class="opt-tag"><span class="opt-num">1</span>HardwareProfile (A5=512 / 非A5=0) + 8 级 DP-Safe 动态门控</span>
+        <span class="opt-tag"><span class="opt-num">2</span>三处 aclgraph_capture_scope() 保护图捕获与预热零回归</span>
+        <span class="opt-tag"><span class="opt-num">3</span>DeepSeek-V4.1 Indexer 严格遵守 multistream_dsv4_dsa_overlap</span>
+      </div>
+
+      <div class="card-actions">
+        <div class="btn-group">
+          <a class="btn btn-primary" href="./pr-23346/">打开全景拆解报告 →</a>
+          <a class="btn btn-secondary" href="https://github.com/vllm-project/vllm-ascend/pull/23346" target="_blank" rel="noopener noreferrer">查看上游 PR #23346 ↗</a>
+        </div>
+        <span class="meta-footnote">4 SVG 时序/决策/架构/实测图 · 12 文件中文 Diff 批注 · 0 GiB HBM · 含 enable_fused_mc2=3 客观边界</span>
+      </div>
+    </article>
 
     <article class="pr-card">
       <div class="card-top">
