@@ -500,11 +500,11 @@
         <div class="pill-row">
           <span class="pill indigo mono">vllm-ascend #22872</span>
           <span class="pill sky">DeepSeek-V4 · W4A8MXFP · PCP=4</span>
-          <span class="pill emerald">263 UTs Passed · 100% Diff Cov</span>
-          <span class="pill amber">4 源码 (+18/-8) · 极简复用 #22230</span>
+          <span class="pill emerald">295 UTs Passed · 100% Diff Cov</span>
+          <span class="pill amber">5 源码 (+134/-19) · 通用本地 TopK</span>
         </div>
         <span class="pill mono" style="background:var(--surface-alt);color:var(--text-secondary);border-color:var(--border);">
-          commit b8dd7e151
+          commit 0925533cf
         </span>
       </div>
 
@@ -513,17 +513,17 @@
       </h3>
 
       <p class="pr-summary">
-        围绕 Ascend A5 平台 DeepSeek-V4 长序列 Prefill 场景，以极简 <strong>4 个生产文件 <code>+18 / -8</code></strong> 实现三大优化：提前异步发起 O-Proj 权重 AllGather（阻塞 <code>130/301 → 0/301</code>）、消除 <code>o_proj_input</code> 冗余清零与零拷贝直通（Padding 路径原地重绑定即时释放约 320 MiB 源缓冲），以及 <code>+3 / -2</code> 扩展 <code>#22230</code> 至 <code>QuantType.W4A8MXFP</code>（<code>DynamicMXQuantScaleAlg.CEIL</code> + 3 路原生 AllGather + <code>lora_context</code> 回退守卫）。950DT 消融主动舍弃高耦合本地 TopK，保留 <strong>&gt;92%</strong> 收益且保持严格 Bit-Exact（<code>0.000e+00</code>）。
+        围绕 Ascend A5 平台 DeepSeek-V4 长序列 Prefill 场景，以 <strong>5 个生产文件 <code>+134 / -19</code></strong> 实现三大优化：提前异步发起 O-Proj 权重 AllGather（阻塞 <code>130/301 → 0/301</code>）、消除 <code>o_proj_input</code> 冗余清零与零拷贝直通（Padding 路径原地重绑定即时释放约 320 MiB 源缓冲），以及扩展 <code>#22230</code> 至 <code>QuantType.W4A8MXFP</code>（<code>DynamicMXQuantScaleAlg.CEIL</code> + 3 路原生 AllGather）并叠加<strong>通用本地预路由 TopK</strong>（统一覆盖 <code>AscendFusedTopKRouter</code> 与 <code>AscendGroupedTopKRouter</code>，含 <code>tp_group.world_size == 1</code> 守卫与聚合后 <code>capture_fn</code> / <code>mix_placement</code> / <code>force_eplb</code> 钩子）。950PR 实测端到端加速 <strong>+9.29%–+10.18%</strong> 且严格 Bit-Exact（<code>0.000e+00</code>）。
       </p>
 
       <div class="kpi-grid">
         <div class="kpi-box">
-          <div class="kpi-label">20K Prefill (4×950PR*)</div>
+          <div class="kpi-label">20K Prefill (4×950PR)</div>
           <div class="kpi-value emerald">-9.24%</div>
           <div class="kpi-sub">753.10 → 683.52 ms (+10.18%)</div>
         </div>
         <div class="kpi-box">
-          <div class="kpi-label">131K Prefill (4×950PR*)</div>
+          <div class="kpi-label">131K Prefill (4×950PR)</div>
           <div class="kpi-value emerald">-8.50%</div>
           <div class="kpi-sub">5,217.49 → 4,773.83 ms (+9.29%)</div>
         </div>
@@ -534,15 +534,15 @@
         </div>
         <div class="kpi-box">
           <div class="kpi-label">Head Commit</div>
-          <div class="kpi-value indigo">b8dd7e151</div>
-          <div class="kpi-sub">4 源码 (+18/-8) + 4 UT (+221/-3)</div>
+          <div class="kpi-value indigo">0925533cf</div>
+          <div class="kpi-sub">5 源码 (+134/-19) + 5 UT (+596/-3)</div>
         </div>
       </div>
 
       <div class="opt-list">
         <span class="opt-tag"><span class="opt-num">1</span>提前发起 O-Proj 权重异步 AllGather (130/301 → 0/301)</span>
         <span class="opt-tag"><span class="opt-num">2</span>o_proj_input 零拷贝直通与原地重绑定释放 (~85.9 ms 净省)</span>
-        <span class="opt-tag"><span class="opt-num">3</span>MoE PCP 通信前 MXFP8 (CEIL) 预量化 + 3 路原生 AG (+3/-2 扩展 #22230)</span>
+        <span class="opt-tag"><span class="opt-num">3</span>MoE PCP MXFP8 (CEIL) 预量化 + 3 路原生 AG + 通用本地预路由 TopK</span>
       </div>
 
       <div class="card-actions">
@@ -550,7 +550,7 @@
           <a class="btn btn-primary" href="./pr-22872/">打开全景拆解报告 →</a>
           <a class="btn btn-secondary" href="https://github.com/vllm-project/vllm-ascend/pull/22872" target="_blank" rel="noopener noreferrer">查看上游 PR #22872 ↗</a>
         </div>
-        <span class="meta-footnote">4 SVG 时序/数据流/消融图 · 8 文件中文 Diff 批注 · *950DT 消融保留 &gt;92% 收益</span>
+        <span class="meta-footnote">4 SVG 时序/数据流/消融图 · 10 文件中文 Diff 批注 · 295 UTs + 219 回归全通过</span>
       </div>
     </article>
 
