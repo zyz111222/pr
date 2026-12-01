@@ -563,11 +563,11 @@
         <div class="pill-row">
           <span class="pill indigo mono">vllm-ascend #22872</span>
           <span class="pill sky">DeepSeek-V4 · W4A8MXFP · PCP=4</span>
-          <span class="pill emerald">289 UTs + 266 Regression · 100% Diff Cov (120/120)</span>
-          <span class="pill amber">5 源码 (+159/-30) · 通用本地 TopK</span>
+          <span class="pill emerald">287 UTs + 266 Regression · 100% Diff Cov (120/120)</span>
+          <span class="pill amber">5 源码 (+160/-34) · 通用本地 TopK</span>
         </div>
         <span class="pill mono" style="background:var(--surface-alt);color:var(--text-secondary);border-color:var(--border);">
-          commit a4c34425a
+          commit 644c5fde5
         </span>
       </div>
 
@@ -576,7 +576,7 @@
       </h3>
 
       <p class="pr-summary">
-        围绕 Ascend A5 平台 DeepSeek-V4 长序列 Prefill 场景，基于 <code>origin/main (3a58e9ab4)</code>（兼容 <code>#22230</code> / <code>#23884</code> / <code>#21680</code>）以 <strong>5 个生产文件 <code>+159 / -30</code></strong> 实现三大优化：提前异步发起 O-Proj 权重 AllGather（阻塞 <code>130/301 → 0/301</code>）、消除 <code>o_proj_input</code> 冗余清零与零拷贝直通（Padding 路径原地重绑定即时释放约 320 MiB 源缓冲），以及扩展 <code>#22230</code> 至 <code>QuantType.W4A8MXFP</code>（<code>DynamicMXQuantScaleAlg.CEIL</code> + 3 路原生 AllGather）并叠加<strong>通用本地预路由 TopK</strong>（统一覆盖 <code>AscendFusedTopKRouter</code> 与 <code>AscendGroupedTopKRouter</code>，含 <code>tp_group.world_size == 1</code> 守卫、<code>prepare_input_ids: bool = True</code> 透传至 <code>_compute_native_routing</code>（预路由传 <code>prepare_input_ids=False</code>）、<code>_PackedRoutingMeta</code> 具名元数据、<code>routing_payload</code>/<code>gathered_routing</code> 独立负载变量与聚合后 <code>capture_fn</code> + <code>_select_experts(hidden_states=None, router_logits=None, ..., pre_routed=...)</code> 内联后处理钩子）。950PR 实测端到端加速 <strong>+9.29%–+10.18%</strong> 且严格 Bit-Exact（<code>0.000e+00</code>）。
+        围绕 Ascend A5 平台 DeepSeek-V4 长序列 Prefill 场景，基于 <code>origin/main (3a58e9ab4)</code>（兼容 <code>#22230</code> / <code>#23884</code> / <code>#21680</code>）以 <strong>5 个生产文件 <code>+160 / -34</code></strong> 实现三大优化：提前异步发起 O-Proj 权重 AllGather（阻塞 <code>130/301 → 0/301</code>）、消除 <code>o_proj_input</code> 冗余清零与零拷贝直通（Padding 路径原地重绑定即时释放约 320 MiB 源缓冲），以及扩展 <code>#22230</code> 至 <code>QuantType.W4A8MXFP</code>（<code>DynamicMXQuantScaleAlg.CEIL</code> + 3 路原生 AllGather）并叠加<strong>通用本地预路由 TopK</strong>（统一覆盖 <code>AscendFusedTopKRouter</code> 与 <code>AscendGroupedTopKRouter</code>，4 项核心通用守卫 <code>_can_pre_route_pcp(router)</code> + 前置 <code>router is None</code> 校验、<code>prepare_input_ids: bool = True</code> 透传至 <code>_compute_native_routing</code>（预路由传 <code>prepare_input_ids=False</code>）、<code>_PackedRoutingMeta</code> 具名元数据、<code>routing_payload</code>/<code>gathered_routing</code> 独立负载变量与聚合后 <code>capture_fn</code> + <code>_select_experts(hidden_states=None, router_logits=None, ..., pre_routed=...)</code> 内联后处理钩子）。950PR 实测端到端加速 <strong>+9.29%–+10.18%</strong> 且严格 Bit-Exact（<code>0.000e+00</code>）。
       </p>
 
       <div class="kpi-grid">
@@ -597,7 +597,7 @@
         </div>
         <div class="kpi-box">
           <div class="kpi-label">Head Commit</div>
-          <div class="kpi-value indigo">a4c34425a</div>
+          <div class="kpi-value indigo">644c5fde5</div>
           <div class="kpi-sub">5 源码 (+159/-30) + 5 精简 UT (+309/-3)</div>
         </div>
       </div>
@@ -613,7 +613,7 @@
           <a class="btn btn-primary" href="./pr-22872/">打开全景拆解报告 →</a>
           <a class="btn btn-secondary" href="https://github.com/vllm-project/vllm-ascend/pull/22872" target="_blank" rel="noopener noreferrer">查看上游 PR #22872 ↗</a>
         </div>
-        <span class="meta-footnote">4 SVG 时序/数据流/消融图 · 10 文件 (+468/-33) 中文 Diff 批注 · 289 UTs + 266 回归全通过</span>
+        <span class="meta-footnote">4 SVG 时序/数据流/消融图 · 10 文件 (+469/-37) 中文 Diff 批注 · 287 UTs + 266 回归全通过</span>
       </div>
     </article>
 
