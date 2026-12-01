@@ -687,7 +687,7 @@
   <main class="container">
     <!-- HERO & EXECUTIVE KPI -->
     <section class="hero">
-      <div class="eyebrow">Upstream PR Technical Walkthrough · Commit 14481bdb6</div>
+      <div class="eyebrow">Upstream PR Technical Walkthrough · Commit d688e0805</div>
       <h1>PR #22872: DeepSeek-V4 (W4A8MXFP / PCP=4) Prefill 端到端性能优化全景拆解</h1>
       <p class="hero-sub">
         面向昇腾 Ascend A5 平台 DeepSeek-V4 长序列 Prefill（<code>PCP=4</code> + <code>W4A8MXFP</code>），基于 <code>origin/main (3a58e9ab4)</code>（兼容 <code>#22230</code> / <code>#23884</code> / <code>#21680</code>）以 <strong>5 个生产文件 <code>+180 / -69</code></strong> 攻克 Attention 与 MoE 之间三大显性通信/访存瓶颈：
@@ -696,8 +696,8 @@
 
       <div class="pill-row">
         <span class="pill indigo">vllm-project/vllm-ascend#22872</span>
-        <span class="pill sky">Commit 14481bdb6 (Rebased on origin/main · base 3a58e9ab4)</span>
-        <span class="pill">10 files (+555 / -72) · 5 prod (+180 / -69) · 5 UT (+375 / -3)</span>
+        <span class="pill sky">Commit d688e0805 (Rebased on origin/main · base 3a58e9ab4)</span>
+        <span class="pill">10 files (+557 / -72) · 5 prod (+180 / -69) · 5 UT (+377 / -3)</span>
         <span class="pill emerald">287 UTs + 266 Regression Passed</span>
         <span class="pill emerald">100% Diff Coverage (79/79)</span>
       </div>
@@ -721,7 +721,7 @@
         <div class="kpi-card">
           <div class="kpi-label">单测与差异覆盖率</div>
           <div class="kpi-value sky">100% (79/79)</div>
-          <div class="kpi-desc">5 源码 <code>+180 / -69</code> · 5 UT <code>+375 / -3</code><br />287 Passed + 266 Regression</div>
+          <div class="kpi-desc">5 源码 <code>+180 / -69</code> · 5 UT <code>+377 / -3</code><br />287 Passed + 266 Regression</div>
         </div>
       </div>
     </section>
@@ -1504,7 +1504,7 @@
             <text x="504" y="324" font-size="11" fill="#be123c">20K: "\n" 与 "-" 排位翻转 (-15.5625 → -16.625)，Top-5 掉出</text>
             <text x="504" y="341" font-size="11" fill="#be123c">131K: "语言" 漂移 -16.25 → -19.625 (max_lp_diff = 3.375)，Top-3~5 全错位</text>
           </svg>
-          <div class="diagram-caption">实验数据来源于 <code>4 × 950DT</code> 同机受控消融（2 Warmup + 5 Steady Runs）：<strong>方案 A（原生 AG + 通用本地 TopK + <code>CEIL</code>）</strong>在 20K / 131K 均取得全组最低时延并保持 <code>0.000e+00</code> Bit-Exact 精度。注：950PR/950DT 实测基于 3-AG 打包原型；最终提交 <code>14481bdb6</code> 进一步移除路由位强转与打包拷贝，通过 <code>prepare_pcp_pre_routed()</code> 按原生 dtype 直接聚合（量化时 4 路 / 非量化时 3 路原生 AG），数值完全等价且实现更简洁。</div>
+          <div class="diagram-caption">实验数据来源于 <code>4 × 950DT</code> 同机受控消融（2 Warmup + 5 Steady Runs）：<strong>方案 A（原生 AG + 通用本地 TopK + <code>CEIL</code>）</strong>在 20K / 131K 均取得全组最低时延并保持 <code>0.000e+00</code> Bit-Exact 精度。注：950PR/950DT 实测基于 3-AG 打包原型；最终提交 <code>d688e0805</code> 进一步移除路由位强转与打包拷贝，通过 <code>prepare_pcp_pre_routed()</code> 按原生 dtype 直接聚合（量化时 4 路 / 非量化时 3 路原生 AG），数值完全等价且实现更简洁。</div>
         </div>
 
         <div class="table-wrap">
@@ -1568,7 +1568,7 @@
           </div>
           <div class="explain-box sky">
             <h4>② 原生 AG 全面优于字节打包 AG (<code>#23241</code>)</h4>
-            <p>相比 <code>#23241</code> 将激活、scale 与路由字节打包为 1 路 <code>cat</code>/<code>split</code> AG 的方案 B，A5 HCCL 原生支持 FP8/E8M0，原生 <code>pcp_group.all_gather</code> 免除了字节打包拷贝：950DT 实测在 20K 快 <strong><code>3.29 ms</code></strong>、在 131K 快 <strong><code>3.34 ms</code>（中位数） / <code>7.76 ms</code>（均值）</strong>，且 <code>max_lp_diff = 0.0</code>；最终提交 <code>14481bdb6</code> 进一步将路由输出也改为按原生 dtype 独立聚合，零位强转、零拷贝。</p>
+            <p>相比 <code>#23241</code> 将激活、scale 与路由字节打包为 1 路 <code>cat</code>/<code>split</code> AG 的方案 B，A5 HCCL 原生支持 FP8/E8M0，原生 <code>pcp_group.all_gather</code> 免除了字节打包拷贝：950DT 实测在 20K 快 <strong><code>3.29 ms</code></strong>、在 131K 快 <strong><code>3.34 ms</code>（中位数） / <code>7.76 ms</code>（均值）</strong>，且 <code>max_lp_diff = 0.0</code>；最终提交 <code>d688e0805</code> 进一步将路由输出也改为按原生 dtype 独立聚合，零位强转、零拷贝。</p>
           </div>
           <div class="explain-box amber">
             <h4>③ 必须严格锁定 <code>DynamicMXQuantScaleAlg.CEIL</code> (<code>1</code>)</h4>
@@ -1583,9 +1583,9 @@
       <div class="section-header">
         <div class="section-title-group">
           <span class="step-badge">代码精读</span>
-          <h2>逐文件代码修改与中文逐块注释（Commit <code>14481bdb6</code>）</h2>
+          <h2>逐文件代码修改与中文逐块注释（Commit <code>d688e0805</code>）</h2>
         </div>
-        <span class="section-meta">5 个生产源码文件 (+180/-69) + 5 个单元测试文件 (+375/-3) · 合计 +555/-72</span>
+        <span class="section-meta">5 个生产源码文件 (+180/-69) + 5 个单元测试文件 (+377/-3) · 合计 +557/-72</span>
       </div>
 
       <div id="diffContainer" class="diff-container">
@@ -1676,10 +1676,10 @@
           <div class="file-card">
             <div class="file-head">
               <span class="file-path">tests/ut/{attention,ops}/* (5 个单元测试文件 · 287 Passed + 266 Regression = 553 Passed · 100% Diff Coverage 79/79)</span>
-              <span class="file-stats"><span class="stat-add">+375</span> <span class="stat-del">-3</span> · mypy 3.10–3.12 / ruff / AST 门禁零报错</span>
+              <span class="file-stats"><span class="stat-add">+377</span> <span class="stat-del">-3</span> · mypy 3.10–3.12 / ruff / AST 门禁零报错</span>
             </div>
             <div class="file-note">
-              <strong>测试覆盖矩阵：</strong>所有 5 个生产文件的 <code>+180 / -69</code> 改动在 CPU 容器（<code>ascend/vllm-omni:v0.34.0-a5</code>，保持 A2 <code>_build_info</code> 一致性）实现 <strong>100% Diff Coverage（<code>79/79</code> 可执行行，<code>0</code> 缺失）</strong>，5 个单元测试文件合计 <code>+375 / -3</code>。定向 <strong>287 个 UT</strong> + 4 个回归套件（<code>test_dspark_pool_integration.py</code> 34 + <code>test_deepseek_v41_routing_ids.py</code> 13 + <code>test_fused_moe.py</code> 191 + <code>test_allgather_eplb.py</code> 28，合计 <strong>266 Passed</strong>）共计 <strong>553 Passed, 0 Failed</strong>。
+              <strong>测试覆盖矩阵：</strong>所有 5 个生产文件的 <code>+180 / -69</code> 改动在 CPU 容器（<code>ascend/vllm-omni:v0.34.0-a5</code>，保持 A2 <code>_build_info</code> 一致性）实现 <strong>100% Diff Coverage（<code>79/79</code> 可执行行，<code>0</code> 缺失）</strong>，5 个单元测试文件合计 <code>+377 / -3</code>。定向 <strong>287 个 UT</strong> + 4 个回归套件（<code>test_dspark_pool_integration.py</code> 34 + <code>test_deepseek_v41_routing_ids.py</code> 13 + <code>test_fused_moe.py</code> 191 + <code>test_allgather_eplb.py</code> 28，合计 <strong>266 Passed</strong>）共计 <strong>553 Passed, 0 Failed</strong>。
             </div>
             <div style="padding: 16px 18px;">
               <div class="table-wrap" style="margin-top:0;">
@@ -1719,7 +1719,7 @@
                     </tr>
                     <tr>
                       <td><code>tests/ut/ops/test_routed_experts.py</code></td>
-                      <td class="num"><code>+231 / -0</code><br /><span class="badge-ok">34 passed</span></td>
+                      <td class="num"><code>+233 / -0</code><br /><span class="badge-ok">34 passed</span></td>
                       <td><code>test_pcp_pre_route_local_topk_and_postprocess</code><br /><code>test_pcp_pre_route_guard_fallbacks</code><br /><code>test_forward_impl_requires_router</code><br /><code>test_pcp_w4a8mxfp_prepare_quant_type_guards</code></td>
                       <td>完整覆盖 <code>AscendFusedTopKRouter</code>（带 Padding <code>tid2eid</code> / 空 <code>bias_vl</code>）与 <code>AscendGroupedTopKRouter</code>（经 <code>prepare_pcp_pre_routed()</code> 原生 <code>bf16</code>/<code>int64</code> 聚合）、校验 <code>prepare_input_ids=False</code> 透传、聚合后经 <code>capture_fn</code> + <code>_select_experts(hidden_states=None, router_logits=None, ..., pre_routed=...)</code> 内联执行 <code>mix_placement</code> / <code>enable_force_eplb</code> / <code>enable_force_load_balance</code>（且不调用 <code>router._select_experts</code>）、全部 4 项 <code>_can_pre_route_pcp(router)</code> 回退守卫、前置 <code>router is None</code> <code>RuntimeError</code> 守卫以及 <code>W4A8MXFP</code> <code>prepare_quant_type</code> 守卫矩阵</td>
                     </tr>
@@ -1734,7 +1734,7 @@
 
     <footer>
       <div>
-        PR Walkthrough · <a href="https://github.com/vllm-project/vllm-ascend/pull/22872" target="_blank" rel="noopener">vllm-project/vllm-ascend#22872</a> · Commit <code>14481bdb6</code> · 5 生产文件 +180/-69 · 5 单测文件 +375/-3 (287 passed + 266 regression = 553 passed · 79/79 100% Diff Cov)
+        PR Walkthrough · <a href="https://github.com/vllm-project/vllm-ascend/pull/22872" target="_blank" rel="noopener">vllm-project/vllm-ascend#22872</a> · Commit <code>d688e0805</code> · 5 生产文件 +180/-69 · 5 单测文件 +377/-3 (287 passed + 266 regression = 553 passed · 79/79 100% Diff Cov)
       </div>
       <div>
         纯静态零外部 CDN 单页渲染 · <a href="../">返回 PR 索引页</a>

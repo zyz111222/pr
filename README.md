@@ -11,7 +11,7 @@ A zero-CDN static HTML & inline-SVG archive of technical Pull Request visual wal
 | PR | Target Repo | Commit | Highlights / 核心指标 | Visual Report (GitHub Pages) | Upstream PR |
 | --- | --- | --- | --- | --- | --- |
 | **#23346** | `vllm-project/vllm-ascend` | `0a0348f38` | Ascend A5 纯 Eager 小批量（跨 DP `≤ 512` tokens）动态关闭多流重叠 + DeepSeek-V4.1 Indexer 尊重 `multistream_dsv4_dsa_overlap=False`：`8×A5 (950DT)` 稳态 QPS `+4.47%` / 整体 QPS `+5.10%` / TTFT `-3.3%` / Replay `L20–L39` `-18.1%` / Device Idle `-28.2%`、`6/6` Greedy Bit-Exact、`0 GiB` 额外显存（7 源码 `+102/-27` + 4 UT `+390/-0` + 1 Release Note `+17/-0`） | [在线阅读 PR #23346 全景拆解](https://zyz111222.github.io/pr/pr-23346/) | [vllm-ascend#23346](https://github.com/vllm-project/vllm-ascend/pull/23346) |
-| **#22872** | `vllm-project/vllm-ascend` | `14481bdb6` | DeepSeek-V4 (W4A8MXFP / PCP=4) Prefill 优化：`950PR E2E` `20K -9.24% (+10.18%)` / `131K -8.50% (+9.29%)`、`0.000e+00` Bit-Exact（`DynamicMXQuantScaleAlg.CEIL`）、原生 dtype AG + 通用本地预路由 TopK（5 源码 `+180/-69` + 5 UT `+375/-3`）、287 UTs + 266 Regression Passed（100% Diff Coverage `79/79`） | [在线阅读 PR #22872 全景拆解](https://zyz111222.github.io/pr/pr-22872/) | [vllm-ascend#22872](https://github.com/vllm-project/vllm-ascend/pull/22872) |
+| **#22872** | `vllm-project/vllm-ascend` | `d688e0805` | DeepSeek-V4 (W4A8MXFP / PCP=4) Prefill 优化：`950PR E2E` `20K -9.24% (+10.18%)` / `131K -8.50% (+9.29%)`、`0.000e+00` Bit-Exact（`DynamicMXQuantScaleAlg.CEIL`）、原生 dtype AG + 通用本地预路由 TopK（5 源码 `+180/-69` + 5 UT `+377/-3`）、287 UTs + 266 Regression Passed（100% Diff Coverage `79/79`） | [在线阅读 PR #22872 全景拆解](https://zyz111222.github.io/pr/pr-22872/) | [vllm-ascend#22872](https://github.com/vllm-project/vllm-ascend/pull/22872) |
 
 ### PR #23346 Summary
 
